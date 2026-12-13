@@ -1,13 +1,15 @@
 use tauri::{AppHandle, Manager, PhysicalPosition};
 
+/// Debe coincidir con la etiqueta de la ventana en tauri.conf.json.
+const LAUNCHER_WINDOW_LABEL: &str = "main";
 /// Margen inferior (px lógicos) para no tapar la barra de tareas.
 const BOTTOM_MARGIN: f64 = 60.0;
 /// Margen lateral (px lógicos) respecto al borde derecho.
 const SIDE_MARGIN: f64 = 12.0;
 
-/// Coloca la ventana principal en la esquina inferior derecha del monitor primario.
+/// Coloca el launcher en la esquina inferior derecha del monitor primario.
 pub fn anchor_bottom_right(app: &AppHandle) -> tauri::Result<()> {
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = app.get_webview_window(LAUNCHER_WINDOW_LABEL) else {
         return Ok(());
     };
     let Some(monitor) = window.primary_monitor()? else {
@@ -22,4 +24,18 @@ pub fn anchor_bottom_right(app: &AppHandle) -> tauri::Result<()> {
     let y = screen.height as f64 - size.height as f64 - BOTTOM_MARGIN * scale;
 
     window.set_position(PhysicalPosition::new(x as i32, y as i32))
+}
+
+pub fn show(app: &AppHandle) -> tauri::Result<()> {
+    match app.get_webview_window(LAUNCHER_WINDOW_LABEL) {
+        Some(window) => window.show(),
+        None => Ok(()),
+    }
+}
+
+pub fn hide(app: &AppHandle) -> tauri::Result<()> {
+    match app.get_webview_window(LAUNCHER_WINDOW_LABEL) {
+        Some(window) => window.hide(),
+        None => Ok(()),
+    }
 }
