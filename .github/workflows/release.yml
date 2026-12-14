@@ -45,10 +45,10 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Dependencias del sistema (NSIS, lld, llvm-rc)
+      - name: Dependencias del sistema (NSIS, lld, llvm-rc, appindicator)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends nsis lld llvm
+          sudo apt-get install -y -qq --no-install-recommends nsis lld llvm libayatana-appindicator3-dev
 
       - name: Target Rust Windows
         run: rustup target add x86_64-pc-windows-msvc
