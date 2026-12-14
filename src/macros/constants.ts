@@ -53,3 +53,14 @@ export const STEP_TYPE_LABELS: Record<StepType, string> = {
 
 export const ICON_SIZE = 16;
 export const ICON_STROKE = 2;
+
+/** Degradados para identificar cada macro de un vistazo (avatar y cabecera). */
+// Tonos con contraste suficiente para texto blanco encima.
+export const MACRO_ACCENTS: readonly (readonly [string, string])[] = [
+  ["#3b82f6", "#7c3aed"],
+  ["#e11d48", "#ea580c"],
+  ["#059669", "#0891b2"],
+  ["#c026d3", "#7c3aed"],
+  ["#d97706", "#dc2626"],
+  ["#0284c7", "#16a34a"],
+];

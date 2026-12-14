@@ -1,3 +1,5 @@
+import type { ImportStatus, LocalCopy } from "../../shared/types/share";
+
 // Contratos espejo de src-tauri/src/macros/model.rs y engine.rs
 
 export enum StepType {
@@ -66,11 +68,23 @@ export interface PlaybackOptions {
 
 export interface Macro {
   id: number;
+  /** Identidad estable entre equipos; la asigna el backend. */
+  uuid: string;
+  /** Aumenta con cada guardado; la asigna el backend. */
+  revision: number;
   name: string;
   steps: MacroStep[];
   playback: PlaybackOptions;
   hotkey: Hotkey | null;
   appTrigger: AppTrigger | null;
+}
+
+export interface MacroImportPreview {
+  name: string;
+  stepCount: number;
+  revision: number;
+  status: ImportStatus;
+  local: LocalCopy | null;
 }
 
 export enum MacroActivity {

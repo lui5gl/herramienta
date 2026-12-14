@@ -1,3 +1,4 @@
+import { MACRO_ACCENTS } from "./constants";
 import { StepType, type Hotkey, type MacroStep } from "./types/macro";
 
 const ARROW_LABELS: Record<string, string> = {
@@ -19,6 +20,16 @@ export function hotkeyKeys(hotkey: Hotkey): string[] {
   if (hotkey.meta) keys.push("Win");
   keys.push(codeLabel(hotkey.code));
   return keys;
+}
+
+/** Variables CSS con el degradado estable asignado a una macro. */
+export function macroAccentVars(id: number): Record<string, string> {
+  const [from, to] = MACRO_ACCENTS[Math.abs(id) % MACRO_ACCENTS.length];
+  return { "--macro-a": from, "--macro-b": to };
+}
+
+export function macroInitial(name: string): string {
+  return name.trim().charAt(0).toUpperCase() || "#";
 }
 
 function codeLabel(code: string): string {

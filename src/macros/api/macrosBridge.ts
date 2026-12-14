@@ -1,6 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { MacroActivity, type CursorPosition, type Macro, type MacroStatus } from "../types/macro";
+import {
+  MacroActivity,
+  type CursorPosition,
+  type Macro,
+  type MacroImportPreview,
+  type MacroStatus,
+} from "../types/macro";
 
 // Deben coincidir con src-tauri/src/macros
 export const MACROS_WINDOW_LABEL = "macros";
@@ -51,6 +57,19 @@ export async function getMacroStatus(): Promise<MacroStatus> {
 
 export function listRunningApps(): Promise<string[]> {
   return invoke<string[]>("list_running_apps");
+}
+
+/** Código de la versión guardada, sin atajo ni disparador. */
+export function exportMacro(id: number): Promise<string> {
+  return invoke<string>("export_macro", { id });
+}
+
+export function previewMacroImport(code: string): Promise<MacroImportPreview> {
+  return invoke<MacroImportPreview>("preview_macro_import", { code });
+}
+
+export function importMacro(code: string): Promise<Macro> {
+  return invoke<Macro>("import_macro", { code });
 }
 
 export function onStatusChange(handler: (status: MacroStatus) => void): Promise<UnlistenFn> {

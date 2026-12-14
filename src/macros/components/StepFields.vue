@@ -211,7 +211,7 @@ function setWheel(direction: WheelDirection, notches: number): void {
       <Field.Label class="visually-hidden">Texto a escribir</Field.Label>
       <Field.Textarea
         class="text"
-        rows="2"
+        rows="1"
         :maxlength="TEXT_MAX_CHARS"
         :model-value="step.text"
         placeholder="Texto a escribir (Intro = salto de línea)"
@@ -325,7 +325,7 @@ function setWheel(direction: WheelDirection, notches: number): void {
 
 .text,
 .capture {
-  padding: 3px 6px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--field);
@@ -349,7 +349,14 @@ function setWheel(direction: WheelDirection, notches: number): void {
 
 .text {
   flex: 1;
+  min-height: 30px;
+  box-sizing: border-box;
   resize: vertical;
+}
+
+.text:focus {
+  border-color: var(--accent);
+  outline: none;
 }
 
 .text[data-invalid] {

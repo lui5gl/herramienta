@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { Listbox, createListCollection } from "@ark-ui/vue/listbox";
-import { AppWindow, Keyboard, Play } from "@lucide/vue";
+import { AppWindow, Keyboard } from "@lucide/vue";
 import { computed } from "vue";
 import { ICON_STROKE } from "../constants";
-import { formatDuration, hotkeyKeys, macroDurationMs } from "../format";
+import {
+  formatDuration,
+  hotkeyKeys,
+  macroAccentVars,
+  macroDurationMs,
+  macroInitial,
+} from "../format";
 import type { Macro } from "../types/macro";
 
 const props = defineProps<{
@@ -45,20 +51,18 @@ function onValueChange(details: { value: string[] }): void {
         :key="item.id"
         :item="item"
         class="item"
+        :style="macroAccentVars(item.id)"
       >
-        <Listbox.ItemText class="item-name">
-          <Play
-            v-if="item.id === playingId"
-            class="playing"
-            :size="BADGE_ICON_SIZE"
-            :stroke-width="ICON_STROKE"
-          />
-          {{ item.name }}
-        </Listbox.ItemText>
-        <span class="item-meta"
-          >{{ item.steps.length }} pasos ·
-          {{ formatDuration(macroDurationMs(item.steps)) }}</span
-        >
+        <span class="avatar" aria-hidden="true">{{ macroInitial(item.name) }}</span>
+        <span class="item-body">
+        <Listbox.ItemText class="item-name">{{ item.name }}</Listbox.ItemText>
+        <span class="item-meta">
+          <span v-if="item.id === playingId" class="eq" aria-label="Reproduciendo"
+            ><i /><i /><i
+          /></span>
+          {{ item.steps.length }} pasos ·
+          {{ formatDuration(macroDurationMs(item.steps)) }}
+        </span>
         <span v-if="item.hotkey || item.appTrigger" class="badges">
           <span v-if="item.hotkey" class="badge">
             <Keyboard :size="BADGE_ICON_SIZE" :stroke-width="ICON_STROKE" />
@@ -68,6 +72,7 @@ function onValueChange(details: { value: string[] }): void {
             <AppWindow :size="BADGE_ICON_SIZE" :stroke-width="ICON_STROKE" />
             {{ item.appTrigger.exeName }}
           </span>
+        </span>
         </span>
       </Listbox.Item>
     </Listbox.Content>
@@ -82,13 +87,40 @@ function onValueChange(details: { value: string[] }): void {
 }
 
 .item {
+  position: relative;
   display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--macro-a), var(--macro-b));
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  box-shadow:
+    0 4px 10px color-mix(in srgb, var(--macro-b) 30%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.item-body {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 3px;
-  padding: 10px 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  cursor: pointer;
+  min-width: 0;
 }
 
 .list {
@@ -102,6 +134,16 @@ function onValueChange(details: { value: string[] }): void {
 .item[data-state="checked"] {
   border-color: var(--border);
   background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.item[data-state="checked"]::before {
+  position: absolute;
+  inset: 12px auto 12px -1px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, var(--macro-a), var(--macro-b));
+  content: "";
 }
 
 .list:focus-visible .item[data-highlighted],
@@ -111,23 +153,52 @@ function onValueChange(details: { value: string[] }): void {
 }
 
 .item-name {
-  display: flex;
-  gap: 6px;
-  align-items: center;
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.playing {
-  flex-shrink: 0;
-  color: #16a34a;
-}
-
 .item-meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
   color: var(--text-muted);
   font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ecualizador animado: la macro está sonando */
+.eq {
+  display: inline-flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 10px;
+}
+
+.eq i {
+  width: 2px;
+  border-radius: 1px;
+  background: #16a34a;
+  animation: eq 0.9s ease-in-out infinite;
+}
+
+.eq i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+
+.eq i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+
+@keyframes eq {
+  0%,
+  100% {
+    height: 3px;
+  }
+  50% {
+    height: 10px;
+  }
 }
 
 .badges {

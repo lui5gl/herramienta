@@ -20,7 +20,7 @@ const MENU_QUIT: &str = "quit";
  * [Salida]: Error de Tauri si falla la creación del menú o del icono.
  */
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, MENU_SHOW, "Mostrar herramientas", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, MENU_SHOW, "Mostrar Taller", true, None::<&str>)?;
     let stop = MenuItem::with_id(
         app,
         MENU_STOP_MACRO,
@@ -33,7 +33,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&show, &stop, &separator, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Herramientas")
+        .tooltip("Taller")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

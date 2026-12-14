@@ -5,8 +5,23 @@ import { ark } from "@ark-ui/vue/factory";
 import { Field } from "@ark-ui/vue/field";
 import { SegmentGroup } from "@ark-ui/vue/segment-group";
 import { Switch } from "@ark-ui/vue/switch";
-import { ChevronDown, Play, Save, Square, Trash2, Undo2 } from "@lucide/vue";
+import {
+  AppWindow,
+  ChevronDown,
+  Clock,
+  Gauge,
+  History,
+  Keyboard,
+  ListOrdered,
+  Play,
+  Save,
+  Square,
+  Trash2,
+  Undo2,
+  Zap,
+} from "@lucide/vue";
 import { computed, ref, toRaw, watch } from "vue";
+import ShareDialog from "../../shared/components/ShareDialog.vue";
 import { listRunningApps } from "../api/macrosBridge";
 import {
   ICON_SIZE,
@@ -18,7 +33,14 @@ import {
   SPEED_PRESETS,
   START_DELAY_MAX_MS,
 } from "../constants";
-import { formatDuration, macroDurationMs, stepIssue } from "../format";
+import {
+  formatDuration,
+  hotkeyKeys,
+  macroAccentVars,
+  macroDurationMs,
+  macroInitial,
+  stepIssue,
+} from "../format";
 import type { Macro } from "../types/macro";
 import CheckboxField from "./CheckboxField.vue";
 import HotkeyInput from "./HotkeyInput.vue";
@@ -31,6 +53,7 @@ const props = defineProps<{
   playing: boolean;
   /** Hay alguna grabación o reproducción en curso. */
   busy: boolean;
+  loadShareCode: (id: number) => Promise<string>;
 }>();
 
 const emit = defineEmits<{
@@ -82,6 +105,14 @@ const duration = computed(() =>
     macroDurationMs(draft.value.steps) / draft.value.playback.speed,
   ),
 );
+const STAT_ICON_SIZE = 13;
+const playDisabledReason = computed(() => {
+  if (props.macro.steps.length === 0) return "Añade pasos para reproducir";
+  if (dirty.value) return "Guarda los cambios para reproducir";
+  if (props.busy) return "Hay otra grabación o reproducción en curso";
+  return null;
+});
+
 const infinite = computed({
   get: () => draft.value.playback.repeatCount === 0,
   set: (enabled) => {
@@ -162,21 +193,76 @@ function confirmRemove(): void {
 
 <template>
   <form class="editor" @submit.prevent="canSave && emit('save', draft)">
-    <Field.Root class="editor-header" :invalid="!nameValid">
-      <Field.Label class="visually-hidden">Nombre de la macro</Field.Label>
-      <Field.Input
-        v-model="draft.name"
-        class="name-input"
-        :maxlength="MACRO_NAME_MAX_CHARS"
-      />
-      <span class="meta">{{ draft.steps.length }} pasos · {{ duration }}</span>
-    </Field.Root>
+    <section class="hero" :style="macroAccentVars(macro.id)">
+      <span class="hero-avatar" aria-hidden="true">{{
+        macroInitial(draft.name)
+      }}</span>
+      <div class="hero-main">
+        <Field.Root :invalid="!nameValid">
+          <Field.Label class="visually-hidden">Nombre de la macro</Field.Label>
+          <Field.Input
+            v-model="draft.name"
+            class="name-input"
+            :maxlength="MACRO_NAME_MAX_CHARS"
+          />
+        </Field.Root>
+        <div class="stats">
+          <span class="stat">
+            <ListOrdered :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+            <strong>{{ draft.steps.length }}</strong> pasos
+          </span>
+          <span class="stat">
+            <Clock :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+            <strong>{{ duration }}</strong>
+          </span>
+          <span class="stat">
+            <History :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+            v{{ macro.revision }}
+          </span>
+          <span v-if="draft.hotkey" class="stat">
+            <Keyboard :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+            <kbd v-for="k in hotkeyKeys(draft.hotkey)" :key="k">{{ k }}</kbd>
+          </span>
+          <span v-if="draft.appTrigger?.exeName" class="stat">
+            <AppWindow :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+            {{ draft.appTrigger.exeName }}
+          </span>
+        </div>
+      </div>
+      <ark.button
+        v-if="playing"
+        type="button"
+        class="play-button play-button--stop"
+        @click="emit('stop')"
+      >
+        <span class="play-icon"
+          ><Square :size="14" :stroke-width="0" fill="currentColor"
+        /></span>
+        Detener
+      </ark.button>
+      <ark.button
+        v-else
+        type="button"
+        class="play-button"
+        :disabled="playDisabledReason !== null"
+        :title="playDisabledReason ?? 'Reproducir la macro'"
+        @click="emit('play', macro.id)"
+      >
+        <span class="play-icon"
+          ><Play :size="14" :stroke-width="0" fill="currentColor"
+        /></span>
+        Reproducir
+      </ark.button>
+    </section>
 
     <div class="cards">
       <section class="card">
-        <h3>Reproducción</h3>
+        <h3>
+          <Gauge :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+          Reproducción
+        </h3>
         <div class="field">
-          <span>Velocidad</span>
+          <span class="label">Velocidad</span>
           <span class="inline">
             <NumberField
               v-model="draft.playback.speed"
@@ -207,7 +293,7 @@ function confirmRemove(): void {
           </span>
         </div>
         <div class="field">
-          <span>Repeticiones</span>
+          <span class="label">Repeticiones</span>
           <span class="inline">
             <NumberField
               v-model="draft.playback.repeatCount"
@@ -224,13 +310,16 @@ function confirmRemove(): void {
       </section>
 
       <section class="card">
-        <h3>Disparadores</h3>
+        <h3>
+          <Zap :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+          Disparadores
+        </h3>
         <div class="field">
-          <span>Atajo de teclado</span>
+          <span class="label">Atajo de teclado</span>
           <HotkeyInput v-model="draft.hotkey" />
           <small>Inicia la macro; pulsarlo de nuevo la detiene.</small>
         </div>
-        <div class="field">
+        <div class="field field--divided">
           <Switch.Root
             class="switch"
             :checked="draft.appTrigger !== null"
@@ -296,7 +385,7 @@ function confirmRemove(): void {
 
     <StepList v-model="draft.steps" />
 
-    <footer class="actions">
+    <footer class="actions" :class="{ 'actions--dirty': dirty }">
       <Dialog.Root v-model:open="deleteDialogOpen" role="alertdialog">
         <Dialog.Trigger type="button" class="danger-button" :disabled="busy">
           <Trash2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
@@ -331,6 +420,11 @@ function confirmRemove(): void {
           </Dialog.Positioner>
         </Teleport>
       </Dialog.Root>
+      <ShareDialog
+        subject="la macro"
+        :load="() => loadShareCode(macro.id)"
+        :disabled="dirty"
+      />
       <span class="spacer" />
       <span v-if="!stepsValid" class="hint hint--error"
         >Hay pasos incompletos</span
@@ -347,28 +441,9 @@ function confirmRemove(): void {
         <Undo2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
         Descartar
       </ark.button>
-      <ark.button type="submit" class="secondary-button" :disabled="!canSave">
+      <ark.button type="submit" class="primary-button" :disabled="!canSave">
         <Save :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
         Guardar
-      </ark.button>
-      <ark.button
-        v-if="playing"
-        type="button"
-        class="primary-button"
-        @click="emit('stop')"
-      >
-        <Square :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-        Detener
-      </ark.button>
-      <ark.button
-        v-else
-        type="button"
-        class="primary-button"
-        :disabled="busy || dirty || macro.steps.length === 0"
-        @click="emit('play', macro.id)"
-      >
-        <Play :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-        Reproducir
       </ark.button>
     </footer>
   </form>
@@ -379,60 +454,203 @@ function confirmRemove(): void {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  max-width: 1100px;
+  margin: 0 auto;
 }
 
-.editor-header {
+/* ---------- Cabecera de la macro ---------- */
+
+.hero {
+  position: relative;
   display: flex;
-  gap: 12px;
-  align-items: baseline;
+  gap: 16px;
+  align-items: center;
+  padding: 18px 20px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background:
+    radial-gradient(420px 180px at 0% 0%, color-mix(in srgb, var(--macro-a) 18%, transparent), transparent 70%),
+    radial-gradient(420px 200px at 100% 100%, color-mix(in srgb, var(--macro-b) 16%, transparent), transparent 70%),
+    var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
-.name-input {
+.hero-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--macro-a), var(--macro-b));
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 700;
+  box-shadow:
+    0 10px 24px color-mix(in srgb, var(--macro-b) 35%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.hero-main {
+  display: flex;
   flex: 1;
-  padding: 4px 0;
-  border: none;
-  border-bottom: 1px solid transparent;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 1.3rem;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stat {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stat strong {
+  color: var(--text);
   font-weight: 600;
 }
 
+.stat kbd {
+  font-size: 0.68rem;
+}
+
+.play-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 10px;
+  align-items: center;
+  height: 46px;
+  padding: 0 20px 0 8px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--macro-a), var(--macro-b));
+  color: #fff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 650;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--macro-b) 40%, transparent);
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    filter 0.15s ease;
+}
+
+.play-button:hover:not(:disabled) {
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--macro-b) 50%, transparent);
+  transform: translateY(-1px);
+}
+
+.play-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.play-button:disabled {
+  box-shadow: none;
+  filter: grayscale(0.7);
+}
+
+.play-button--stop {
+  background: linear-gradient(135deg, #16a34a, #0d9488);
+  box-shadow: 0 8px 22px color-mix(in srgb, #16a34a 40%, transparent);
+}
+
+.play-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.play-button--stop .play-icon {
+  animation: ring 1.4s ease-out infinite;
+}
+
+@keyframes ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+.name-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-left: -8px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.45rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.name-input:hover {
+  border-color: var(--border);
+}
+
 .name-input:focus {
-  border-bottom-color: var(--accent);
+  border-color: var(--accent);
+  background: var(--field);
   outline: none;
 }
 
 .name-input[data-invalid] {
-  border-bottom-color: var(--danger);
-}
-
-.meta {
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  white-space: nowrap;
+  border-color: var(--danger);
 }
 
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: 14px;
+  padding: 18px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .card h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.card h3 :deep(svg) {
+  color: var(--accent);
 }
 
 .field {
@@ -442,8 +660,20 @@ function confirmRemove(): void {
   font-size: 0.85rem;
 }
 
+.field--divided {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.label {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
 .field small {
   color: var(--text-muted);
+  font-size: 0.76rem;
 }
 
 .inline {
@@ -501,20 +731,32 @@ function confirmRemove(): void {
 
 .chips {
   display: flex;
-  gap: 4px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--hover);
 }
 
 .chip {
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  min-width: 30px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: var(--text-muted);
   font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
   cursor: pointer;
 }
 
+.chip:hover {
+  color: var(--text);
+}
+
 .chip[data-state="checked"] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
 .chip[data-focus-visible] {
@@ -541,7 +783,7 @@ function confirmRemove(): void {
 }
 
 .switch-control[data-state="checked"] {
-  background: var(--accent);
+  background: var(--accent-fill);
 }
 
 .switch-control[data-focus-visible] {
@@ -561,15 +803,31 @@ function confirmRemove(): void {
   translate: 14px 0;
 }
 
+/* Barra flotante: se resalta cuando hay cambios sin guardar */
 .actions {
   position: sticky;
-  bottom: 0;
+  bottom: 16px;
+  z-index: 1;
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
-  background: var(--background);
+  margin: 4px 0 16px;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.actions--dirty {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.12),
+    0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .spacer {
@@ -583,69 +841,5 @@ function confirmRemove(): void {
 
 .hint--error {
   color: var(--danger);
-}
-
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-}
-
-.dialog-positioner {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-}
-
-.dialog {
-  width: min(400px, calc(100vw - 48px));
-  padding: 18px 20px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
-  outline: none;
-}
-
-.dialog[data-state="open"] {
-  animation: dialog-in 0.15s ease-out;
-}
-
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-
-.dialog-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.dialog-desc {
-  margin: 6px 0 16px;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.dialog-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-.danger-button--solid {
-  background: var(--danger);
-  color: #fff;
-  font-weight: 600;
-}
-
-.danger-button--solid:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 85%, #000);
 }
 </style>

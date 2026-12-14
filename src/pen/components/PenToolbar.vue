@@ -477,11 +477,10 @@ const widthModel = computed<string[]>({
   display: flex;
   align-items: center;
   gap: 2px;
-}
-
-.group + .group {
-  padding-left: 6px;
-  border-left: 1px solid var(--hairline);
+  padding: 2px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 
 .group-inner {
@@ -528,10 +527,19 @@ const widthModel = computed<string[]>({
 /* aria-checked (selección única de ToggleGroup) y no data-state: con asChild el Trigger del tooltip también emite data-state */
 .icon-btn[aria-checked="true"],
 .icon-btn[aria-pressed="true"] {
-  border-color: rgba(76, 194, 255, 0.7);
-  background: linear-gradient(180deg, rgba(76, 194, 255, 0.55), rgba(0, 120, 212, 0.45));
+  border-color: rgba(255, 255, 255, 0.3);
+  background: linear-gradient(135deg, #ff5f6d, #c42b9c);
   color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow:
+    0 4px 14px rgba(255, 95, 109, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* El punto de grosor usa el color del lápiz: un fondo de color lo ocultaría */
+.icon-btn[aria-checked="true"]:has(.dot) {
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .icon-btn:disabled {
@@ -578,7 +586,7 @@ const widthModel = computed<string[]>({
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.2),
     0 0 0 2px rgba(22, 22, 28, 0.7),
-    0 0 0 4px var(--accent),
+    0 0 0 4px #fff,
     0 0 12px color-mix(in srgb, var(--swatch) 70%, transparent);
 }
 

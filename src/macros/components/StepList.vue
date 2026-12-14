@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Copy,
   Keyboard,
+  ListOrdered,
   Mouse,
   MousePointer2,
   MousePointerClick,
@@ -194,15 +195,18 @@ function removeMouseMoves(): void {
     <section class="steps">
       <header class="steps-header">
         <h3>
+          <ListOrdered :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
           Pasos <span class="count">{{ steps.length }}</span>
         </h3>
         <ark.button
           v-if="mouseMoveCount > 0"
           type="button"
-          class="ghost-button"
+          class="secondary-button prune-button"
           @click="removeMouseMoves"
         >
-          Quitar {{ mouseMoveCount }} movimientos del ratón
+          <MousePointer2 :size="14" :stroke-width="ICON_STROKE" />
+          Quitar {{ mouseMoveCount }}
+          {{ mouseMoveCount === 1 ? "movimiento" : "movimientos" }} del ratón
         </ark.button>
       </header>
 
@@ -210,8 +214,8 @@ function removeMouseMoves(): void {
         <span class="toolbar-label">
           {{
             selectedIndex === null
-              ? "Añadir al final:"
-              : `Añadir tras el paso ${selectedIndex + 1}:`
+              ? "Añadir al final"
+              : `Añadir tras el paso ${selectedIndex + 1}`
           }}
         </span>
         <ark.button
@@ -219,13 +223,16 @@ function removeMouseMoves(): void {
           :key="type"
           type="button"
           class="add-button"
+          :class="`step--${type}`"
           @click="addStep(type)"
         >
-          <component
-            :is="STEP_ICONS[type]"
-            :size="ICON_SIZE"
-            :stroke-width="ICON_STROKE"
-          />
+          <span class="add-icon">
+            <component
+              :is="STEP_ICONS[type]"
+              :size="13"
+              :stroke-width="ICON_STROKE"
+            />
+          </span>
           {{ STEP_TYPE_LABELS[type] }}
         </ark.button>
       </div>
@@ -253,14 +260,18 @@ function removeMouseMoves(): void {
           @click="selectedIndex = index"
           @focusin="selectedIndex = index"
         >
-          <span class="step-index">{{ index + 1 }}</span>
-          <component
-            :is="STEP_ICONS[step.type]"
-            class="step-icon"
-            :size="ICON_SIZE"
-            :stroke-width="ICON_STROKE"
-          />
-          <span class="step-type">{{ STEP_TYPE_LABELS[step.type] }}</span>
+          <span class="step-node">
+            <component
+              :is="STEP_ICONS[step.type]"
+              :size="15"
+              :stroke-width="ICON_STROKE"
+            />
+          </span>
+          <div class="step-card">
+          <span class="step-head">
+            <span class="step-index">Paso {{ index + 1 }}</span>
+            <span class="step-type">{{ STEP_TYPE_LABELS[step.type] }}</span>
+          </span>
           <div class="step-fields">
             <StepFields
               :model-value="step"
@@ -310,6 +321,7 @@ function removeMouseMoves(): void {
               <Trash2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
             </Tooltip.Trigger>
           </span>
+          </div>
         </li>
       </ol>
 
@@ -332,136 +344,269 @@ function removeMouseMoves(): void {
 </template>
 
 <style scoped>
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+h3 :deep(svg) {
+  color: var(--accent);
+}
+
 .steps-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  min-height: 30px;
 }
 
 h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
+  font-weight: 600;
 }
 
 .count {
-  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--hover);
   color: var(--text-muted);
+  font-size: 0.75rem;
   font-weight: 500;
+  line-height: 1.6;
 }
 
 .empty {
+  margin: 0;
+  padding: 20px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
   color: var(--text-muted);
+  font-size: 0.85rem;
+  text-align: center;
 }
 
-.step-list {
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  list-style: none;
-  overflow: hidden;
-}
+/* ---------- Paleta para añadir pasos ---------- */
 
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  margin-bottom: 10px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--hover);
 }
 
 .toolbar-label {
+  flex-basis: 100%;
+  margin: 0 2px 2px;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 .add-button {
   display: inline-flex;
-  gap: 5px;
+  gap: 7px;
   align-items: center;
-  padding: 5px 10px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
+  height: 30px;
+  padding: 0 10px 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
   background: var(--surface);
   color: inherit;
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.add-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--step-color) 16%, transparent);
+  color: var(--step-color);
 }
 
 .add-button:hover {
-  border-color: var(--accent);
-  border-style: solid;
+  border-color: color-mix(in srgb, var(--step-color) 55%, transparent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--step-color) 18%, transparent);
+  transform: translateY(-1px);
 }
 
 .capture-error {
+  margin: 0;
   color: var(--danger);
   font-size: 0.8rem;
 }
 
+/* ---------- Línea de tiempo ---------- */
+
+.prune-button {
+  min-height: 30px;
+  font-size: 0.8rem;
+}
+
+.step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .step {
+  --step-color: var(--text-muted);
+  position: relative;
   display: grid;
-  grid-template-columns: 44px 20px 110px 1fr auto;
-  gap: 8px;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
   align-items: center;
-  min-height: 38px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
   font-size: 0.85rem;
 }
 
-.step:last-child {
-  border-bottom: none;
+/* Conector vertical entre nodos */
+.step::before {
+  position: absolute;
+  top: -14px;
+  bottom: -14px;
+  left: 16px;
+  width: 2px;
+  background: var(--border);
+  content: "";
 }
 
-.step:hover {
-  background: var(--hover);
+.step:first-child::before {
+  top: 50%;
 }
 
-.step--selected {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent);
+.step:last-child::before {
+  bottom: 50%;
+}
+
+.step:only-child::before {
+  display: none;
+}
+
+.step-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--step-color) 40%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--step-color) 14%, var(--surface));
+  color: var(--step-color);
+  transition: transform 0.15s ease;
+}
+
+.step--selected .step-node {
+  border-color: var(--step-color);
+  background: var(--step-color);
+  color: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--step-color) 20%, transparent);
+  transform: scale(1.06);
+}
+
+.step-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--field);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.step:hover .step-card {
+  border-color: color-mix(in srgb, var(--step-color) 35%, var(--border));
+}
+
+.step--selected .step-card {
+  border-color: color-mix(in srgb, var(--step-color) 60%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--step-color) 14%, transparent);
+}
+
+.step--invalid .step-card {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+.step-head {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.step-index {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 .step--invalid .step-index {
   color: var(--danger);
 }
 
-.step-index {
-  color: var(--text-muted);
-  font-family: "Geist Mono Variable", monospace;
-  font-size: 0.75rem;
-  text-align: right;
+.step--wait {
+  --step-color: #f59e0b;
 }
 
-.step-icon {
-  color: var(--text-muted);
+.step--keyDown,
+.step--keyUp,
+.step--keyCombo,
+.step--text {
+  --step-color: #4c8cff;
 }
 
-.step--wait .step-icon {
-  color: #ff8c00;
+.step--mouseDown,
+.step--mouseUp,
+.step--click,
+.step--wheel {
+  --step-color: #16a34a;
 }
 
-.step--keyDown .step-icon,
-.step--keyUp .step-icon {
-  color: var(--accent);
-}
-
-.step--keyCombo .step-icon,
-.step--text .step-icon {
-  color: var(--accent);
-}
-
-.step--mouseDown .step-icon,
-.step--mouseUp .step-icon,
-.step--click .step-icon,
-.step--wheel .step-icon {
-  color: #16a34a;
+.step--mouseMove {
+  --step-color: #8b5cf6;
 }
 
 .step-type {
-  font-weight: 500;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .step-fields {
@@ -476,15 +621,35 @@ h3 {
   color: var(--danger);
 }
 
+/* Barra flotante sobre el borde superior: no roba ancho a los campos */
 .step-actions {
+  position: absolute;
+  top: -16px;
+  right: 10px;
+  z-index: 2;
   display: flex;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.step-actions .icon-button {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
 }
 
 .step:hover .step-actions,
 .step--selected .step-actions,
 .step-actions:focus-within {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .more {

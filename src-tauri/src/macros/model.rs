@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 use tauri_plugin_global_shortcut::Shortcut;
+use uuid::Uuid;
+
+use crate::share::{ImportStatus, LocalCopy};
 
 // Deben coincidir con src/macros/constants.ts
 pub const MACRO_NAME_MAX_CHARS: usize = 80;
@@ -152,6 +155,10 @@ impl Default for PlaybackOptions {
 #[serde(rename_all = "camelCase")]
 pub struct Macro {
     pub id: u64,
+    /// Identidad estable entre equipos: permite reconocer actualizaciones al importar.
+    pub uuid: Uuid,
+    /// Aumenta con cada cambio guardado.
+    pub revision: u32,
     pub name: String,
     pub steps: Vec<MacroStep>,
     pub playback: PlaybackOptions,
@@ -206,6 +213,68 @@ impl Macro {
         }
         Ok(self)
     }
+}
+
+/// Contenido de un código compartido: sin id local ni disparadores, que son personales.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedMacro {
+    pub uuid: Uuid,
+    pub revision: u32,
+    pub name: String,
+    pub steps: Vec<MacroStep>,
+    pub playback: PlaybackOptions,
+}
+
+impl SharedMacro {
+    pub fn from_macro(item: &Macro) -> Self {
+        Self {
+            uuid: item.uuid,
+            revision: item.revision,
+            name: item.name.clone(),
+            steps: item.steps.clone(),
+            playback: item.playback.clone(),
+        }
+    }
+
+    /// Aplica las mismas validaciones que a una macro local.
+    pub fn normalized(self) -> Result<Self, String> {
+        let item = Macro {
+            id: 0,
+            uuid: self.uuid,
+            revision: self.revision,
+            name: self.name,
+            steps: self.steps,
+            playback: self.playback,
+            hotkey: None,
+            app_trigger: None,
+        }
+        .normalized()?;
+        Ok(Self {
+            uuid: item.uuid,
+            revision: item.revision,
+            name: item.name,
+            steps: item.steps,
+            playback: item.playback,
+        })
+    }
+
+    // Los pasos no implementan PartialEq: se comparan por su forma serializada.
+    pub fn matches(&self, item: &Macro) -> bool {
+        self.name == item.name
+            && serde_json::to_value((&self.steps, &self.playback)).ok()
+                == serde_json::to_value((&item.steps, &item.playback)).ok()
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacroImportPreview {
+    pub name: String,
+    pub step_count: usize,
+    pub revision: u32,
+    pub status: ImportStatus,
+    pub local: Option<LocalCopy>,
 }
 
 impl Hotkey {
