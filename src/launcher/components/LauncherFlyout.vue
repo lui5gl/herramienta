@@ -1,17 +1,53 @@
 <script setup lang="ts">
 import { ark } from "@ark-ui/vue/factory";
 import { createToaster } from "@ark-ui/vue/toast";
-import { ChevronRight, PenLine, Wrench } from "@lucide/vue";
-import ErrorToaster from "../../shared/components/ErrorToaster.vue";
+import { ChevronRight, PenLine, Workflow, Wrench } from "@lucide/vue";
+import type { Component } from "vue";
+import { STOP_SHORTCUT_KEYS, openMacros } from "../../macros";
 import { PASSTHROUGH_SHORTCUT_KEYS, openPen } from "../../pen";
+import ErrorToaster from "../../shared/components/ErrorToaster.vue";
 
 const toaster = createToaster({ placement: "bottom", gap: 8, offsets: "12px" });
 
-async function launchPen(): Promise<void> {
+interface Tool {
+  id: string;
+  name: string;
+  description: string;
+  icon: Component;
+  metaLabel: string;
+  shortcut: readonly string[];
+  open: () => Promise<void>;
+}
+
+const tools: Tool[] = [
+  {
+    id: "pen",
+    name: "Epic Pen",
+    description: "Dibuja y resalta sobre la pantalla",
+    icon: PenLine,
+    metaLabel: "Modo trabajo",
+    shortcut: PASSTHROUGH_SHORTCUT_KEYS,
+    open: openPen,
+  },
+  {
+    id: "macros",
+    name: "Macros",
+    description: "Graba y repite acciones de teclado y ratón",
+    icon: Workflow,
+    metaLabel: "Detener",
+    shortcut: STOP_SHORTCUT_KEYS,
+    open: openMacros,
+  },
+];
+
+async function launch(tool: Tool): Promise<void> {
   try {
-    await openPen();
+    await tool.open();
   } catch (e) {
-    toaster.error({ title: "No se pudo abrir Epic Pen", description: String(e) });
+    toaster.error({
+      title: `No se pudo abrir ${tool.name}`,
+      description: String(e),
+    });
   }
 }
 </script>
@@ -26,16 +62,18 @@ async function launchPen(): Promise<void> {
       </div>
     </header>
 
-    <h2 class="section">Dibujo</h2>
     <ul class="tools">
-      <li>
-        <ark.button type="button" class="tool" @click="launchPen">
-          <span class="tool-icon tool-icon--pen"><PenLine :size="20" :stroke-width="2" /></span>
+      <li v-for="tool in tools" :key="tool.id">
+        <ark.button type="button" class="tool" @click="launch(tool)">
+          <span class="tool-icon" :class="`tool-icon--${tool.id}`"
+            ><component :is="tool.icon" :size="20" :stroke-width="2"
+          /></span>
           <span class="tool-body">
-            <span class="tool-name">Epic Pen</span>
-            <span class="tool-desc">Dibuja y resalta sobre la pantalla</span>
+            <span class="tool-name">{{ tool.name }}</span>
+            <span class="tool-desc">{{ tool.description }}</span>
             <span class="tool-meta">
-              Modo trabajo <kbd v-for="k in PASSTHROUGH_SHORTCUT_KEYS" :key="k">{{ k }}</kbd>
+              {{ tool.metaLabel }}
+              <kbd v-for="k in tool.shortcut" :key="k">{{ k }}</kbd>
             </span>
           </span>
           <ChevronRight class="tool-chevron" :size="16" :stroke-width="2" />
@@ -121,14 +159,15 @@ body,
 .header-icon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #c42b9c));
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 11px;
+  /* Mezcla los colores de las herramientas (pen + macros) */
+  background: linear-gradient(135deg, #ff5f6d, #8b5cf6 55%, #4c8cff);
   color: #fff;
   box-shadow:
-    0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent),
+    0 4px 12px color-mix(in srgb, #8b5cf6 35%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
@@ -155,50 +194,91 @@ h1 {
   text-transform: uppercase;
 }
 
+/* Lista plana separada por divisores, sin cajas */
 .tools {
-  display: grid;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.tools li + li {
+  border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+}
+
 .tool {
+  --tool-color: var(--accent);
+  --tool-color-2: #c42b9c;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 12px;
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  background: var(--glass);
-  backdrop-filter: var(--glass-blur);
-  box-shadow:
-    0 8px 28px var(--glass-shadow),
-    inset 0 1px 0 var(--glass-highlight);
+  margin: 4px 0;
+  padding: 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition:
-    background-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.08s ease;
+    background 0.18s ease,
+    transform 0.18s ease;
+}
+
+/* Barra de color lateral: aparece al pasar el ratón */
+.tool::before {
+  position: absolute;
+  inset: 10px auto 10px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, var(--tool-color), var(--tool-color-2));
+  content: "";
+  transform: scaleY(0);
+  transition: transform 0.2s ease;
+}
+
+.tool:has(.tool-icon--pen) {
+  --tool-color: #ff5f6d;
+  --tool-color-2: #ffb547;
+}
+
+.tool:has(.tool-icon--macros) {
+  --tool-color: #4c8cff;
+  --tool-color-2: #8b5cf6;
 }
 
 .tool:hover {
-  background: var(--glass-hover);
-  box-shadow:
-    0 10px 32px var(--glass-shadow),
-    inset 0 1px 0 var(--glass-highlight);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--tool-color) 16%, transparent),
+    transparent 85%
+  );
+  transform: translateX(2px);
+}
+
+.tool:hover::before,
+.tool:focus-visible::before {
+  transform: scaleY(1);
+}
+
+.tool .tool-icon {
+  transition: transform 0.2s ease;
+}
+
+.tool:hover .tool-icon {
+  transform: scale(1.08) rotate(-4deg);
 }
 
 .tool:active {
-  transform: scale(0.99);
+  transform: translateX(2px) scale(0.99);
 }
 
 .tool:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--tool-color);
   outline-offset: 2px;
 }
 
@@ -206,60 +286,70 @@ h1 {
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--tool-color), var(--tool-color-2));
   color: #fff;
+  box-shadow:
+    0 4px 12px color-mix(in srgb, var(--tool-color) 40%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-.tool-icon--pen {
-  background: linear-gradient(135deg, #ff5f6d, #c42b9c);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+.tools + .section {
+  margin-top: 18px;
 }
 
 .tool-body {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
 .tool-name {
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .tool-desc {
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.82rem;
 }
 
 .tool-meta {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-family: "Geist Mono Variable", monospace;
+  font-size: 0.72rem;
 }
 
 kbd {
-  padding: 0 5px;
-  border: 1px solid var(--glass-border);
-  border-bottom-width: 2px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
   border-radius: 4px;
-  background: var(--glass);
+  background: transparent;
   font-family: "Geist Mono Variable", monospace;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
 }
 
 .tool-chevron {
   flex-shrink: 0;
   color: var(--text-muted);
-  transition: transform 0.12s ease;
+  opacity: 0;
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease;
 }
 
-.tool:hover .tool-chevron {
+.tool:hover .tool-chevron,
+.tool:focus-visible .tool-chevron {
+  opacity: 1;
   transform: translateX(2px);
 }
 
