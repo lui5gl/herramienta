@@ -2,14 +2,22 @@
 import { ark } from "@ark-ui/vue/factory";
 import { createToaster } from "@ark-ui/vue/toast";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronRight, Minus, PenLine, SquareTerminal, Workflow, Wrench } from "@lucide/vue";
-import { onBeforeUnmount, onMounted, type Component } from "vue";
+import { ChevronRight, Globe, Minus, PenLine, SquareTerminal, Workflow, Wrench } from "@lucide/vue";
+import { onBeforeUnmount, onMounted, ref, type Component } from "vue";
 import { STOP_SHORTCUT_KEYS, openMacros } from "../../macros";
 import { PASSTHROUGH_SHORTCUT_KEYS, openPen } from "../../pen";
+import ProxyPanel from "../../proxy/components/ProxyPanel.vue";
 import { openScripts } from "../../scripts";
 import ErrorToaster from "../../shared/components/ErrorToaster.vue";
 
 const toaster = createToaster({ placement: "bottom", gap: 8, offsets: "12px" });
+
+/** Vista activa dentro de la propia ventana del launcher. */
+const view = ref<"tools" | "proxy">("tools");
+
+function reportError(title: string, error: unknown): void {
+  toaster.error({ title, description: String(error) });
+}
 
 interface Tool {
   id: string;
@@ -18,7 +26,7 @@ interface Tool {
   icon: Component;
   /** Atajo global destacado; `null` si la herramienta no tiene. */
   shortcut: { label: string; keys: readonly string[] } | null;
-  open: () => Promise<void>;
+  open: () => void | Promise<void>;
 }
 
 const tools: Tool[] = [
@@ -46,6 +54,16 @@ const tools: Tool[] = [
     shortcut: null,
     open: openScripts,
   },
+  {
+    id: "proxy",
+    name: "Proxy",
+    description: "Cambia entre proxies o conéctate sin ninguno",
+    icon: Globe,
+    shortcut: null,
+    open: () => {
+      view.value = "proxy";
+    },
+  },
 ];
 
 // La ventana no sale en la barra de tareas: ocultarla equivale a minimizarla a la bandeja.
@@ -58,7 +76,8 @@ async function hideLauncher(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === "Escape") void hideLauncher();
+  // En el panel de proxy, Esc lo gestiona el propio panel (retrocede un nivel).
+  if (event.key === "Escape" && view.value === "tools") void hideLauncher();
 }
 
 onMounted(() => window.addEventListener("keydown", onKeydown));
@@ -78,7 +97,7 @@ async function launch(tool: Tool): Promise<void> {
 
 <template>
   <main class="flyout">
-    <header class="header">
+    <header v-if="view === 'tools'" class="header">
       <span class="header-icon"><Wrench :size="16" :stroke-width="2" /></span>
       <div class="header-text">
         <h1>Taller</h1>
@@ -95,7 +114,7 @@ async function launch(tool: Tool): Promise<void> {
       </ark.button>
     </header>
 
-    <ul class="tools">
+    <ul v-if="view === 'tools'" class="tools">
       <li v-for="tool in tools" :key="tool.id">
         <ark.button type="button" class="tool" @click="launch(tool)">
           <span class="tool-icon" :class="`tool-icon--${tool.id}`"
@@ -114,7 +133,9 @@ async function launch(tool: Tool): Promise<void> {
       </li>
     </ul>
 
-    <footer class="footer">
+    <ProxyPanel v-if="view === 'proxy'" :report="reportError" @back="view = 'tools'" />
+
+    <footer v-if="view === 'tools'" class="footer">
       <span class="footer-hint"
         ><kbd>Esc</kbd> oculta el panel · vuelve desde la bandeja</span
       >
@@ -172,6 +193,20 @@ body,
   overflow: hidden;
   background: transparent;
   user-select: none;
+}
+
+/* Ark oculta las partes cerradas con [hidden]; un `display` propio no debe anularlo */
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 </style>
 
@@ -347,6 +382,11 @@ h1 {
 .tool:has(.tool-icon--scripts) {
   --tool-color: #2b6cb0;
   --tool-color-2: #06b6d4;
+}
+
+.tool:has(.tool-icon--proxy) {
+  --tool-color: #0d9488;
+  --tool-color-2: #2b6cb0;
 }
 
 .tool:hover {
