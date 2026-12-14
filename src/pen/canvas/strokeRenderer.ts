@@ -8,10 +8,13 @@ import {
   LASER_WIDTH_FACTOR,
   SHAPE_SNAP_ANGLE,
   SHAPE_TOOLS,
+  STROKE_SMOOTHING,
 } from "../constants";
 import { PenTool, type Stroke, type StrokePoint } from "../types/pen";
 
-export function canvasContext(canvas: HTMLCanvasElement | null): CanvasRenderingContext2D | null {
+export function canvasContext(
+  canvas: HTMLCanvasElement | null,
+): CanvasRenderingContext2D | null {
   return canvas?.getContext("2d") ?? null;
 }
 
@@ -24,7 +27,26 @@ export function fitCanvasToWindow(canvas: HTMLCanvasElement): void {
   const dpr = window.devicePixelRatio;
   canvas.width = Math.round(window.innerWidth * dpr);
   canvas.height = Math.round(window.innerHeight * dpr);
-  canvas.getContext("2d")?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const ctx = canvas.getContext("2d");
+  ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (ctx) ctx.imageSmoothingQuality = "high";
+}
+
+/**
+ * Estabilizar punto
+ *
+ * Media móvil exponencial: filtra el temblor del pulso y del ratón sin
+ * deformar la forma del trazo.
+ *
+ * [Entrada]: Punto crudo y último punto ya estabilizado.
+ * [Salida]: Punto desplazado hacia el crudo según STROKE_SMOOTHING.
+ */
+export function stabilize(raw: StrokePoint, prev: StrokePoint): StrokePoint {
+  return {
+    x: prev.x + (raw.x - prev.x) * STROKE_SMOOTHING,
+    y: prev.y + (raw.y - prev.y) * STROKE_SMOOTHING,
+    pressure: raw.pressure,
+  };
 }
 
 export function widthFor(strokeTool: PenTool, baseWidth: number): number {
@@ -45,7 +67,11 @@ export function widthFor(strokeTool: PenTool, baseWidth: number): number {
 }
 
 function midpoint(a: StrokePoint, b: StrokePoint): StrokePoint {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, pressure: (a.pressure + b.pressure) / 2 };
+  return {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+    pressure: (a.pressure + b.pressure) / 2,
+  };
 }
 
 /**
@@ -57,7 +83,10 @@ function midpoint(a: StrokePoint, b: StrokePoint): StrokePoint {
  *
  * [Entrada]: Contexto destino y trazo completo.
  */
-export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
+export function drawStroke(
+  ctx: CanvasRenderingContext2D,
+  stroke: Stroke,
+): void {
   if (SHAPE_TOOLS.has(stroke.tool)) {
     drawShape(ctx, stroke);
     return;
@@ -67,14 +96,18 @@ export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void 
   if (!first) return;
 
   const lineWidth = widthFor(stroke.tool, stroke.width);
-  const perSegment = stroke.tool === PenTool.Pen;
+  // Segmentos solapados recomponen el borde antialiased en cada unión: solo se usan si la presión varía.
+  const perSegment =
+    stroke.tool === PenTool.Pen &&
+    points.some((p) => p.pressure !== first.pressure);
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.strokeStyle = stroke.color;
   ctx.fillStyle = stroke.color;
   ctx.globalAlpha = stroke.tool === PenTool.Highlighter ? HIGHLIGHTER_ALPHA : 1;
-  ctx.globalCompositeOperation = stroke.tool === PenTool.Eraser ? "destination-out" : "source-over";
+  ctx.globalCompositeOperation =
+    stroke.tool === PenTool.Eraser ? "destination-out" : "source-over";
 
   if (points.length === 1) {
     ctx.beginPath();
@@ -84,13 +117,14 @@ export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void 
     return;
   }
 
-  ctx.lineWidth = lineWidth;
+  ctx.lineWidth = lineWidth * (perSegment ? 1 : first.pressure);
   ctx.beginPath();
   ctx.moveTo(first.x, first.y);
   let start = first;
   for (let i = 1; i < points.length; i++) {
     const control = points[i];
-    const end = i < points.length - 1 ? midpoint(control, points[i + 1]) : control;
+    const end =
+      i < points.length - 1 ? midpoint(control, points[i + 1]) : control;
     if (perSegment) {
       ctx.lineWidth = lineWidth * control.pressure;
       ctx.beginPath();
@@ -127,7 +161,10 @@ function drawShape(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
       const head = Math.max(ARROW_HEAD_MIN, stroke.width * ARROW_HEAD_FACTOR);
       for (const side of [-1, 1]) {
         ctx.moveTo(b.x, b.y);
-        ctx.lineTo(b.x - head * Math.cos(angle + side * ARROW_HEAD_ANGLE), b.y - head * Math.sin(angle + side * ARROW_HEAD_ANGLE));
+        ctx.lineTo(
+          b.x - head * Math.cos(angle + side * ARROW_HEAD_ANGLE),
+          b.y - head * Math.sin(angle + side * ARROW_HEAD_ANGLE),
+        );
       }
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -141,7 +178,15 @@ function drawShape(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
       ctx.rect(a.x, a.y, b.x - a.x, b.y - a.y);
       break;
     case PenTool.Ellipse:
-      ctx.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        (a.x + b.x) / 2,
+        (a.y + b.y) / 2,
+        Math.abs(b.x - a.x) / 2,
+        Math.abs(b.y - a.y) / 2,
+        0,
+        0,
+        Math.PI * 2,
+      );
       break;
   }
   ctx.stroke();
@@ -149,14 +194,27 @@ function drawShape(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
 }
 
 // Líneas y flechas se ajustan a múltiplos de 45°; rectángulos y elipses a proporción 1:1.
-export function constrainShapeEnd(shape: PenTool, a: StrokePoint, b: StrokePoint): StrokePoint {
+export function constrainShapeEnd(
+  shape: PenTool,
+  a: StrokePoint,
+  b: StrokePoint,
+): StrokePoint {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   if (shape === PenTool.Line || shape === PenTool.Arrow) {
-    const angle = Math.round(Math.atan2(dy, dx) / SHAPE_SNAP_ANGLE) * SHAPE_SNAP_ANGLE;
+    const angle =
+      Math.round(Math.atan2(dy, dx) / SHAPE_SNAP_ANGLE) * SHAPE_SNAP_ANGLE;
     const length = Math.hypot(dx, dy);
-    return { ...b, x: a.x + length * Math.cos(angle), y: a.y + length * Math.sin(angle) };
+    return {
+      ...b,
+      x: a.x + length * Math.cos(angle),
+      y: a.y + length * Math.sin(angle),
+    };
   }
   const side = Math.max(Math.abs(dx), Math.abs(dy));
-  return { ...b, x: a.x + Math.sign(dx || 1) * side, y: a.y + Math.sign(dy || 1) * side };
+  return {
+    ...b,
+    x: a.x + Math.sign(dx || 1) * side,
+    y: a.y + Math.sign(dy || 1) * side,
+  };
 }

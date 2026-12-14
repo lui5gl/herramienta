@@ -1,14 +1,33 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import type { UnlistenFn } from "@tauri-apps/api/event";
 import { Presence } from "@ark-ui/vue/presence";
 import { MousePointer2 } from "@lucide/vue";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ErrorToaster from "../../shared/components/ErrorToaster.vue";
-import { PASSTHROUGH_SHORTCUT_KEYS, onPassthroughChange } from "../api/penBridge";
-import { canvasContext, clearCanvas, constrainShapeEnd, drawStroke, fitCanvasToWindow, widthFor } from "../canvas/strokeRenderer";
-import { BOARD_COLORS, CURSOR_MIN_SIZE, ERASER_PREVIEW_COLOR, ICON_STROKE, PEN_PRESSURE_MIN, SHAPE_TOOLS } from "../constants";
+import {
+  PASSTHROUGH_SHORTCUT_KEYS,
+  onPassthroughChange,
+} from "../api/penBridge";
+import {
+  canvasContext,
+  clearCanvas,
+  constrainShapeEnd,
+  drawStroke,
+  fitCanvasToWindow,
+  stabilize,
+  widthFor,
+} from "../canvas/strokeRenderer";
 import { useLaserPointer } from "../composables/useLaserPointer";
 import { providePenSession } from "../composables/usePenSession";
+import {
+  BOARD_COLORS,
+  CURSOR_MIN_SIZE,
+  ERASER_PREVIEW_COLOR,
+  ICON_STROKE,
+  PEN_PRESSURE_MIN,
+  SHAPE_TOOLS,
+  STABILIZED_TOOLS,
+} from "../constants";
 import { Board, PenTool, type Stroke, type StrokePoint } from "../types/pen";
 import PenToolbar from "./PenToolbar.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
@@ -18,21 +37,37 @@ const liveCanvas = ref<HTMLCanvasElement | null>(null);
 const cursorEl = ref<HTMLDivElement | null>(null);
 const cursorVisible = ref(false);
 
-const { tool, color, width, board, strokesVisible, passthrough, helpOpen, isDrawing, history, toaster } =
-  providePenSession(redrawAll);
+const {
+  tool,
+  color,
+  width,
+  board,
+  strokesVisible,
+  passthrough,
+  helpOpen,
+  isDrawing,
+  history,
+  toaster,
+} = providePenSession(redrawAll);
 const laser = useLaserPointer({ canvas: liveCanvas, color, width, isDrawing });
 
 // Fuera de la reactividad: se actualiza en cada movimiento del puntero.
 let current: Stroke | null = null;
 let activePointerId: number | null = null;
 let unlistenPassthrough: UnlistenFn | null = null;
+/** Escucha el DPR actual: al mover la ventana a otro monitor cambia sin evento resize. */
+let dprQuery: MediaQueryList | null = null;
 
 const overlayStyle = computed(() =>
-  board.value === Board.None || passthrough.value ? undefined : { background: BOARD_COLORS[board.value] },
+  board.value === Board.None || passthrough.value
+    ? undefined
+    : { background: BOARD_COLORS[board.value] },
 );
 
 const cursorVariant = computed(() =>
-  tool.value === PenTool.Eraser || tool.value === PenTool.Highlighter ? tool.value : PenTool.Pen,
+  tool.value === PenTool.Eraser || tool.value === PenTool.Highlighter
+    ? tool.value
+    : PenTool.Pen,
 );
 
 const cursorStyle = computed(() => {
@@ -41,7 +76,8 @@ const cursorStyle = computed(() => {
     width: `${size}px`,
     height: `${size}px`,
     margin: `${-size / 2}px 0 0 ${-size / 2}px`,
-    "--cursor-color": tool.value === PenTool.Eraser ? ERASER_PREVIEW_COLOR : color.value,
+    "--cursor-color":
+      tool.value === PenTool.Eraser ? ERASER_PREVIEW_COLOR : color.value,
   };
 });
 
@@ -65,6 +101,17 @@ function resizeCanvases(): void {
   redrawAll();
 }
 
+function watchPixelRatio(): void {
+  dprQuery?.removeEventListener("change", onPixelRatioChange);
+  dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  dprQuery.addEventListener("change", onPixelRatioChange);
+}
+
+function onPixelRatioChange(): void {
+  resizeCanvases();
+  watchPixelRatio();
+}
+
 // El borrador actúa directamente sobre la capa base; el resto se previsualiza en la capa viva.
 function renderCurrent(): void {
   if (!current) return;
@@ -85,14 +132,18 @@ function renderCurrent(): void {
 |-------------------------------------------------------------------------------
 */
 
+// clientX es fraccionario en PointerEvent; offsetX puede llegar redondeado y escalonar el trazo con escalado de Windows.
+// El lienzo ocupa la ventana desde (0,0), así que coinciden.
 function toPoint(event: PointerEvent): StrokePoint {
-  const pressure = event.pointerType === "pen" ? PEN_PRESSURE_MIN + event.pressure : 1;
-  return { x: event.offsetX, y: event.offsetY, pressure };
+  const pressure =
+    event.pointerType === "pen" ? PEN_PRESSURE_MIN + event.pressure : 1;
+  return { x: event.clientX, y: event.clientY, pressure };
 }
 
 // Transform directo: evita re-render de Vue en cada movimiento del ratón.
 function moveCursor(event: PointerEvent): void {
-  if (cursorEl.value) cursorEl.value.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
+  if (cursorEl.value)
+    cursorEl.value.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
 }
 
 function onPointerDown(event: PointerEvent): void {
@@ -109,7 +160,12 @@ function onPointerDown(event: PointerEvent): void {
   laser.stop();
   // Dibujar sobre trazos ocultos los volvería invisibles también para el usuario.
   strokesVisible.value = true;
-  current = { tool: tool.value, color: color.value, width: width.value, points: [toPoint(event)] };
+  current = {
+    tool: tool.value,
+    color: color.value,
+    width: width.value,
+    points: [toPoint(event)],
+  };
   renderCurrent();
 }
 
@@ -126,9 +182,20 @@ function onPointerMove(event: PointerEvent): void {
   if (SHAPE_TOOLS.has(current.tool)) {
     const start = current.points[0];
     const end = toPoint(event);
-    current.points = [start, event.shiftKey ? constrainShapeEnd(current.tool, start, end) : end];
+    current.points = [
+      start,
+      event.shiftKey ? constrainShapeEnd(current.tool, start, end) : end,
+    ];
   } else {
-    for (const sample of event.getCoalescedEvents()) current.points.push(toPoint(sample));
+    const stabilized = STABILIZED_TOOLS.has(current.tool);
+    for (const sample of event.getCoalescedEvents()) {
+      const raw = toPoint(sample);
+      current.points.push(
+        stabilized
+          ? stabilize(raw, current.points[current.points.length - 1])
+          : raw,
+      );
+    }
   }
   renderCurrent();
 }
@@ -136,6 +203,9 @@ function onPointerMove(event: PointerEvent): void {
 function onPointerUp(event: PointerEvent): void {
   if (event.pointerId !== activePointerId) return;
   if (current) {
+    // La estabilización va por detrás del puntero: el trazo termina donde se soltó.
+    if (STABILIZED_TOOLS.has(current.tool) && current.points.length > 1)
+      current.points.push(toPoint(event));
     const liveCtx = canvasContext(liveCanvas.value);
     if (liveCtx) clearCanvas(liveCtx);
     if (current.tool !== PenTool.Eraser) {
@@ -152,6 +222,7 @@ function onPointerUp(event: PointerEvent): void {
 onMounted(async () => {
   resizeCanvases();
   window.addEventListener("resize", resizeCanvases);
+  watchPixelRatio();
   unlistenPassthrough = await onPassthroughChange((enabled) => {
     passthrough.value = enabled;
     if (enabled) cursorVisible.value = false;
@@ -160,13 +231,22 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("resize", resizeCanvases);
+  dprQuery?.removeEventListener("change", onPixelRatioChange);
   unlistenPassthrough?.();
 });
 </script>
 
 <template>
-  <div class="overlay" :class="{ 'overlay--passthrough': passthrough }" :style="overlayStyle">
-    <canvas ref="baseCanvas" class="layer" :class="{ 'layer--hidden': !strokesVisible }" />
+  <div
+    class="overlay"
+    :class="{ 'overlay--passthrough': passthrough }"
+    :style="overlayStyle"
+  >
+    <canvas
+      ref="baseCanvas"
+      class="layer"
+      :class="{ 'layer--hidden': !strokesVisible }"
+    />
     <canvas
       ref="liveCanvas"
       class="layer layer--input"
@@ -204,6 +284,30 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
+/* Globales: barra, paneles y tooltips teletransportados a body comparten el tema */
+:root {
+  --accent: #4cc2ff;
+  --accent-gradient: linear-gradient(135deg, #ff5f6d, #c42b9c);
+  /* Base oscura densa: la barra flota sobre cualquier fondo, incluidos los muy claros */
+  --surface:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.08),
+      rgba(255, 255, 255, 0.01)
+    ),
+    rgba(16, 16, 22, 0.92);
+  /* Paneles con texto y controles finos: casi opacos para no lavarse sobre fondos claros */
+  --surface-solid:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0)),
+    rgb(22, 22, 29);
+  --glass-border: rgba(255, 255, 255, 0.18);
+  --glass-highlight: rgba(255, 255, 255, 0.28);
+  --glass-blur: blur(28px) saturate(190%);
+  --hairline: rgba(255, 255, 255, 0.14);
+  --text: #fff;
+  --text-muted: rgba(255, 255, 255, 0.68);
+}
+
 html,
 body {
   margin: 0;
@@ -234,14 +338,6 @@ kbd {
 <style scoped>
 /* Alfa mínimo para que la ventana transparente capture el puntero en toda su superficie */
 .overlay {
-  --accent: #4cc2ff;
-  /* Base oscura densa: la barra flota sobre cualquier fondo, incluidos los muy claros */
-  --surface: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02)), rgba(18, 18, 24, 0.78);
-  --glass-border: rgba(255, 255, 255, 0.18);
-  --glass-highlight: rgba(255, 255, 255, 0.28);
-  --glass-blur: blur(28px) saturate(190%);
-  --hairline: rgba(255, 255, 255, 0.12);
-  --text: rgba(255, 255, 255, 0.95);
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.01);
@@ -363,7 +459,11 @@ kbd {
   max-width: 420px;
   border: 1px solid rgba(255, 120, 120, 0.4);
   border-radius: 14px;
-  background: linear-gradient(135deg, rgba(232, 17, 35, 0.55), rgba(196, 43, 28, 0.35));
+  background: linear-gradient(
+    135deg,
+    rgba(232, 17, 35, 0.55),
+    rgba(196, 43, 28, 0.35)
+  );
   backdrop-filter: blur(24px) saturate(180%);
   color: #fff;
   font-size: 12px;
