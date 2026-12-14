@@ -10,8 +10,9 @@ use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use super::MACROS_WINDOW_LABEL;
 use super::apps::running_executables;
 use super::engine::{MacroEngine, MacroStatus, PlayOrigin};
-use super::model::Macro;
+use super::model::{Macro, MacroImportPreview, SharedMacro};
 use crate::launcher;
+use crate::share::{self, ImportStatus, LocalCopy, ShareKind};
 
 const WINDOW_WIDTH: f64 = 1000.0;
 const WINDOW_HEIGHT: f64 = 680.0;
@@ -113,6 +114,47 @@ pub fn stop_macro(app: AppHandle, engine: State<'_, MacroEngine>) {
 #[tauri::command]
 pub fn get_macro_status(engine: State<'_, MacroEngine>) -> MacroStatus {
     engine.status()
+}
+
+/// Código de una línea con la versión guardada (sin atajo ni disparador, que son personales).
+#[tauri::command]
+pub fn export_macro(engine: State<'_, MacroEngine>, id: u64) -> Result<String, String> {
+    let item = engine
+        .macros()
+        .into_iter()
+        .find(|m| m.id == id)
+        .ok_or_else(|| format!("La macro {id} no existe"))?;
+    share::encode(ShareKind::Macro, &SharedMacro::from_macro(&item))
+}
+
+#[tauri::command]
+pub fn preview_macro_import(
+    engine: State<'_, MacroEngine>,
+    code: String,
+) -> Result<MacroImportPreview, String> {
+    let shared = decode_shared(&code)?;
+    let existing = engine.find_by_uuid(shared.uuid);
+    let local = existing.as_ref().map(|m| LocalCopy {
+        id: m.id,
+        revision: m.revision,
+    });
+    let identical = existing.as_ref().is_some_and(|m| shared.matches(m));
+    Ok(MacroImportPreview {
+        status: ImportStatus::compare(local, identical, shared.revision),
+        step_count: shared.steps.len(),
+        name: shared.name,
+        revision: shared.revision,
+        local,
+    })
+}
+
+#[tauri::command]
+pub fn import_macro(engine: State<'_, MacroEngine>, code: String) -> Result<Macro, String> {
+    engine.import(decode_shared(&code)?)
+}
+
+fn decode_shared(code: &str) -> Result<SharedMacro, String> {
+    share::decode::<SharedMacro>(code, ShareKind::Macro)?.normalized()
 }
 
 #[tauri::command]

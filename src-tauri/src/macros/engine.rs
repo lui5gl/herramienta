@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
-use super::model::{Hotkey, Macro, MacroStep};
+use super::model::{Hotkey, Macro, MacroStep, SharedMacro};
 use super::recorder::{self, Recorder};
 use super::store::MacroStore;
 use super::{
@@ -199,14 +199,28 @@ impl MacroEngine {
         if let Some(shortcut) = &new_shortcut {
             self.ensure_shortcut_free(shortcut, item.id)?;
         }
-        let old_shortcut = lock(&self.hotkeys).get(&item.id).copied();
-        self.rebind(app, item.id, old_shortcut, new_shortcut)?;
-        let persisted = lock(&self.store).update(item.clone());
-        if let Err(e) = persisted {
-            let _ = self.rebind(app, item.id, new_shortcut, old_shortcut);
-            return Err(e);
+        let id = item.id;
+        let old_shortcut = lock(&self.hotkeys).get(&id).copied();
+        self.rebind(app, id, old_shortcut, new_shortcut)?;
+        let persisted = lock(&self.store).update(item);
+        if persisted.is_err() {
+            let _ = self.rebind(app, id, new_shortcut, old_shortcut);
         }
-        Ok(item)
+        persisted
+    }
+
+    pub fn find_by_uuid(&self, uuid: uuid::Uuid) -> Option<Macro> {
+        lock(&self.store).find_by_uuid(uuid).cloned()
+    }
+
+    /// Importa sin tocar atajos: una macro nueva llega sin atajo y una existente conserva el suyo.
+    pub fn import(&self, shared: SharedMacro) -> Result<Macro, String> {
+        if let Some(existing) = self.find_by_uuid(shared.uuid)
+            && self.status_is_playing(existing.id)
+        {
+            return Err("Detén la macro antes de actualizarla".into());
+        }
+        lock(&self.store).import(shared)
     }
 
     /// Macro vacía para programarla paso a paso sin grabar.

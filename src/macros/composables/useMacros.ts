@@ -3,7 +3,10 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import {
   createMacro,
   deleteMacro,
+  exportMacro,
   getMacroStatus,
+  importMacro,
+  previewMacroImport,
   listMacros,
   onMacroError,
   onRecorded,
@@ -86,6 +89,16 @@ export function useMacros(reportError: ErrorReporter) {
     return attempt("No se pudo detener la macro", stopMacro);
   }
 
+  /** Errores para el diálogo que lo llama: se muestran junto al código. */
+  async function importCode(code: string): Promise<void> {
+    const imported = await importMacro(code);
+    const exists = macros.value.some((m) => m.id === imported.id);
+    macros.value = exists
+      ? macros.value.map((m) => (m.id === imported.id ? imported : m))
+      : [...macros.value, imported];
+    selectedId.value = imported.id;
+  }
+
   const unlisteners: Promise<UnlistenFn>[] = [];
 
   onMounted(() => {
@@ -109,5 +122,21 @@ export function useMacros(reportError: ErrorReporter) {
     }
   });
 
-  return { macros, selectedId, selected, status, playingId, busy, create, save, remove, record, play, stop };
+  return {
+    macros,
+    selectedId,
+    selected,
+    status,
+    playingId,
+    busy,
+    create,
+    save,
+    remove,
+    record,
+    play,
+    stop,
+    importCode,
+    exportCode: exportMacro,
+    previewImport: previewMacroImport,
+  };
 }

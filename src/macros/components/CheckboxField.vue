@@ -53,8 +53,8 @@ const INDICATOR_SIZE = 12;
 }
 
 .checkbox-control[data-state="checked"] {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
   color: #fff;
 }
 

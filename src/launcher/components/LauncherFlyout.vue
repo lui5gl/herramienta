@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ark } from "@ark-ui/vue/factory";
 import { createToaster } from "@ark-ui/vue/toast";
-import { ChevronRight, PenLine, Workflow, Wrench } from "@lucide/vue";
-import type { Component } from "vue";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ChevronRight, Minus, PenLine, SquareTerminal, Workflow, Wrench } from "@lucide/vue";
+import { onBeforeUnmount, onMounted, type Component } from "vue";
 import { STOP_SHORTCUT_KEYS, openMacros } from "../../macros";
 import { PASSTHROUGH_SHORTCUT_KEYS, openPen } from "../../pen";
+import { openScripts } from "../../scripts";
 import ErrorToaster from "../../shared/components/ErrorToaster.vue";
 
 const toaster = createToaster({ placement: "bottom", gap: 8, offsets: "12px" });
@@ -14,8 +16,8 @@ interface Tool {
   name: string;
   description: string;
   icon: Component;
-  metaLabel: string;
-  shortcut: readonly string[];
+  /** Atajo global destacado; `null` si la herramienta no tiene. */
+  shortcut: { label: string; keys: readonly string[] } | null;
   open: () => Promise<void>;
 }
 
@@ -25,8 +27,7 @@ const tools: Tool[] = [
     name: "Epic Pen",
     description: "Dibuja y resalta sobre la pantalla",
     icon: PenLine,
-    metaLabel: "Modo trabajo",
-    shortcut: PASSTHROUGH_SHORTCUT_KEYS,
+    shortcut: { label: "Modo trabajo", keys: PASSTHROUGH_SHORTCUT_KEYS },
     open: openPen,
   },
   {
@@ -34,11 +35,34 @@ const tools: Tool[] = [
     name: "Macros",
     description: "Graba y repite acciones de teclado y ratón",
     icon: Workflow,
-    metaLabel: "Detener",
-    shortcut: STOP_SHORTCUT_KEYS,
+    shortcut: { label: "Detener", keys: STOP_SHORTCUT_KEYS },
     open: openMacros,
   },
+  {
+    id: "scripts",
+    name: "Scripts",
+    description: "Guarda y ejecuta scripts de PowerShell y Python",
+    icon: SquareTerminal,
+    shortcut: null,
+    open: openScripts,
+  },
 ];
+
+// La ventana no sale en la barra de tareas: ocultarla equivale a minimizarla a la bandeja.
+async function hideLauncher(): Promise<void> {
+  try {
+    await getCurrentWindow().hide();
+  } catch (e) {
+    toaster.error({ title: "No se pudo ocultar el panel", description: String(e) });
+  }
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape") void hideLauncher();
+}
+
+onMounted(() => window.addEventListener("keydown", onKeydown));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 async function launch(tool: Tool): Promise<void> {
   try {
@@ -56,10 +80,19 @@ async function launch(tool: Tool): Promise<void> {
   <main class="flyout">
     <header class="header">
       <span class="header-icon"><Wrench :size="16" :stroke-width="2" /></span>
-      <div>
-        <h1>Herramientas</h1>
-        <p class="subtitle">Utilidades rápidas para tu escritorio</p>
+      <div class="header-text">
+        <h1>Taller</h1>
+        <p class="subtitle">Dibuja, automatiza y ejecuta en tu escritorio</p>
       </div>
+      <ark.button
+        type="button"
+        class="header-action"
+        title="Ocultar en la bandeja (Esc)"
+        aria-label="Ocultar en la bandeja"
+        @click="hideLauncher"
+      >
+        <Minus :size="16" :stroke-width="2" />
+      </ark.button>
     </header>
 
     <ul class="tools">
@@ -71,15 +104,21 @@ async function launch(tool: Tool): Promise<void> {
           <span class="tool-body">
             <span class="tool-name">{{ tool.name }}</span>
             <span class="tool-desc">{{ tool.description }}</span>
-            <span class="tool-meta">
-              {{ tool.metaLabel }}
-              <kbd v-for="k in tool.shortcut" :key="k">{{ k }}</kbd>
+            <span v-if="tool.shortcut" class="tool-meta">
+              {{ tool.shortcut.label }}
+              <kbd v-for="k in tool.shortcut.keys" :key="k">{{ k }}</kbd>
             </span>
           </span>
           <ChevronRight class="tool-chevron" :size="16" :stroke-width="2" />
         </ark.button>
       </li>
     </ul>
+
+    <footer class="footer">
+      <span class="footer-hint"
+        ><kbd>Esc</kbd> oculta el panel · vuelve desde la bandeja</span
+      >
+    </footer>
 
     <ErrorToaster :toaster="toaster" />
   </main>
@@ -139,9 +178,11 @@ body,
 <style scoped>
 /* Manchas de color difusas bajo el cristal: dan profundidad aunque el escritorio sea plano */
 .flyout {
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   height: 100%;
-  padding: 20px 16px;
+  padding: 20px 16px 14px;
   background:
     radial-gradient(circle at 12% 8%, var(--aurora-1), transparent 45%),
     radial-gradient(circle at 92% 38%, var(--aurora-2), transparent 50%),
@@ -171,6 +212,39 @@ body,
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
+.header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.header-action {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  align-self: flex-start;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.header-action:hover {
+  background: var(--glass-hover);
+  color: var(--text);
+}
+
+.header-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 h1 {
   margin: 0;
   font-family: inherit;
@@ -194,17 +268,31 @@ h1 {
   text-transform: uppercase;
 }
 
-/* Lista plana separada por divisores, sin cajas */
+/* Tarjetas de cristal: el color de cada herramienta brilla al pasar el ratón */
 .tools {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.tools li + li {
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 4px 0;
   border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.footer-hint {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
 }
 
 .tool {
@@ -215,17 +303,22 @@ h1 {
   align-items: center;
   gap: 12px;
   width: 100%;
-  margin: 4px 0;
-  padding: 10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass);
   color: inherit;
   font: inherit;
   text-align: left;
+  box-shadow:
+    0 2px 8px var(--glass-shadow),
+    inset 0 1px 0 var(--glass-highlight);
   cursor: pointer;
   transition:
     background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
     transform 0.18s ease;
 }
 
@@ -251,13 +344,24 @@ h1 {
   --tool-color-2: #8b5cf6;
 }
 
+.tool:has(.tool-icon--scripts) {
+  --tool-color: #2b6cb0;
+  --tool-color-2: #06b6d4;
+}
+
 .tool:hover {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--tool-color) 16%, transparent),
-    transparent 85%
-  );
-  transform: translateX(2px);
+  border-color: color-mix(in srgb, var(--tool-color) 45%, var(--glass-border));
+  background:
+    linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--tool-color) 20%, transparent),
+      transparent 75%
+    ),
+    var(--glass-hover);
+  box-shadow:
+    0 10px 24px color-mix(in srgb, var(--tool-color) 25%, transparent),
+    inset 0 1px 0 var(--glass-highlight);
+  transform: translateY(-2px);
 }
 
 .tool:hover::before,
@@ -274,7 +378,7 @@ h1 {
 }
 
 .tool:active {
-  transform: translateX(2px) scale(0.99);
+  transform: translateY(0) scale(0.985);
 }
 
 .tool:focus-visible {
@@ -286,10 +390,10 @@ h1 {
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 11px;
+  border-radius: 12px;
   background: linear-gradient(135deg, var(--tool-color), var(--tool-color-2));
   color: #fff;
   box-shadow:

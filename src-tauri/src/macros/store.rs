@@ -1,20 +1,24 @@
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use uuid::Uuid;
 
-use super::model::{Macro, MacroStep, PlaybackOptions};
+use super::model::{Macro, MacroStep, PlaybackOptions, SharedMacro};
+use crate::share::imported_revision;
+use crate::storage::{backup_corrupt, write_json_atomic};
 
 const STORE_FILE_NAME: &str = "macros.json";
-const STORE_SCHEMA_VERSION: u32 = 1;
+const STORE_SCHEMA_VERSION: u64 = 2;
 const FIRST_ID: u64 = 1;
+const FIRST_REVISION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoreFile {
-    version: u32,
+    version: u64,
     next_id: u64,
     macros: Vec<Macro>,
 }
@@ -30,39 +34,42 @@ impl MacroStore {
     /**
      * Cargar almacén
      *
-     * Lee el fichero de macros. Si está corrupto o tiene otra versión, lo renombra
-     * como copia de seguridad y empieza vacío para no sobrescribir datos del usuario.
+     * Lee el fichero de macros y migra el formato anterior guardándolo de
+     * inmediato (los UUID generados deben ser estables). Si está corrupto o es de
+     * una versión desconocida, lo respalda y empieza vacío.
      *
      * [Entrada]: Directorio de datos de la aplicación.
-     * [Salida]: Almacén cargado; error solo si el fichero existe y no se puede leer ni respaldar.
+     * [Salida]: Almacén cargado; error si no se puede leer, respaldar o guardar la migración.
      */
     pub fn load(dir: PathBuf) -> Result<Self, String> {
-        let path = dir.join(STORE_FILE_NAME);
-        let empty = |path| Self {
-            path,
+        let mut store = Self {
+            path: dir.join(STORE_FILE_NAME),
             next_id: FIRST_ID,
             macros: Vec::new(),
         };
-        let bytes = match fs::read(&path) {
+        let bytes = match fs::read(&store.path) {
             Ok(bytes) => bytes,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(empty(path)),
-            Err(e) => return Err(format!("No se pudo leer {}: {e}", path.display())),
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(store),
+            Err(e) => return Err(format!("No se pudo leer {}: {e}", store.path.display())),
         };
         match parse(&bytes) {
-            Ok((next_id, macros)) => Ok(Self {
-                path,
-                next_id,
-                macros,
-            }),
+            Ok((next_id, macros, migrated)) => {
+                if migrated {
+                    store.commit(macros, next_id)?;
+                } else {
+                    store.macros = macros;
+                    store.next_id = next_id;
+                }
+            }
             Err(reason) => {
-                let backup = backup_corrupt(&path)?;
+                let backup = backup_corrupt(&store.path)?;
                 eprintln!(
                     "Macros descartadas ({reason}); copia en {}",
                     backup.display()
                 );
-                Ok(empty(path))
             }
         }
+        Ok(store)
     }
 
     pub fn macros(&self) -> &[Macro] {
@@ -73,30 +80,89 @@ impl MacroStore {
         self.macros.iter().find(|m| m.id == id)
     }
 
+    pub fn find_by_uuid(&self, uuid: Uuid) -> Option<&Macro> {
+        self.macros.iter().find(|m| m.uuid == uuid)
+    }
+
     /// Crea una macro con nombre y opciones por defecto a partir de una grabación.
     pub fn create(&mut self, steps: Vec<MacroStep>) -> Result<u64, String> {
         let id = self.next_id;
-        let mut macros = self.macros.clone();
-        macros.push(Macro {
+        self.insert(Macro {
             id,
+            uuid: Uuid::new_v4(),
+            revision: FIRST_REVISION,
             name: format!("Macro {id}"),
             steps,
             playback: PlaybackOptions::default(),
             hotkey: None,
             app_trigger: None,
-        });
-        self.commit(macros, id + 1)?;
+        })?;
         Ok(id)
     }
 
-    pub fn update(&mut self, item: Macro) -> Result<(), String> {
-        let mut macros = self.macros.clone();
-        let slot = macros
-            .iter_mut()
-            .find(|m| m.id == item.id)
+    /// Guarda los cambios de la vista conservando la identidad y subiendo la revisión.
+    pub fn update(&mut self, item: Macro) -> Result<Macro, String> {
+        let current = self
+            .get(item.id)
             .ok_or_else(|| format!("La macro {} no existe", item.id))?;
-        *slot = item;
-        self.commit(macros, self.next_id)
+        let updated = Macro {
+            uuid: current.uuid,
+            revision: current.revision.saturating_add(1),
+            ..item
+        };
+        self.replace(updated)
+    }
+
+    /**
+     * Importar macro compartida
+     *
+     * Crea la macro o, si ya existe una con el mismo UUID, sustituye su contenido
+     * conservando el atajo y el disparador locales.
+     *
+     * [Entrada]: Macro compartida ya normalizada.
+     * [Salida]: Macro resultante; sin cambios si la copia local es idéntica.
+     */
+    pub fn import(&mut self, shared: SharedMacro) -> Result<Macro, String> {
+        let Some(current) = self.find_by_uuid(shared.uuid).cloned() else {
+            let id = self.next_id;
+            return self.insert(Macro {
+                id,
+                uuid: shared.uuid,
+                revision: shared.revision,
+                name: shared.name,
+                steps: shared.steps,
+                playback: shared.playback,
+                hotkey: None,
+                app_trigger: None,
+            });
+        };
+        if shared.matches(&current) {
+            return Ok(current);
+        }
+        self.replace(Macro {
+            revision: imported_revision(current.revision, shared.revision),
+            name: shared.name,
+            steps: shared.steps,
+            playback: shared.playback,
+            ..current
+        })
+    }
+
+    fn insert(&mut self, item: Macro) -> Result<Macro, String> {
+        let mut macros = self.macros.clone();
+        macros.push(item.clone());
+        self.commit(macros, item.id + 1)?;
+        Ok(item)
+    }
+
+    fn replace(&mut self, item: Macro) -> Result<Macro, String> {
+        let macros = self
+            .macros
+            .iter()
+            .map(|m| if m.id == item.id { item.clone() } else { m.clone() })
+            .collect();
+        self.commit(macros, self.next_id)?;
+        Ok(item)
     }
 
     pub fn delete(&mut self, id: u64) -> Result<(), String> {
@@ -113,45 +179,45 @@ impl MacroStore {
             next_id,
             macros,
         };
-        write_atomic(&self.path, &file)?;
+        write_json_atomic(&self.path, &file)?;
         self.macros = file.macros;
         self.next_id = next_id;
         Ok(())
     }
 }
 
-fn parse(bytes: &[u8]) -> Result<(u64, Vec<Macro>), String> {
-    let file: StoreFile = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    if file.version != STORE_SCHEMA_VERSION {
-        return Err(format!("versión {} no soportada", file.version));
-    }
+/// Devuelve el siguiente id, las macros y si hubo que migrar el formato.
+fn parse(bytes: &[u8]) -> Result<(u64, Vec<Macro>, bool), String> {
+    let mut value: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let migrated = match value.get("version").and_then(Value::as_u64) {
+        Some(1) => {
+            migrate_v1(&mut value)?;
+            true
+        }
+        Some(STORE_SCHEMA_VERSION) => false,
+        other => return Err(format!("versión {other:?} no soportada")),
+    };
+    let file: StoreFile = serde_json::from_value(value).map_err(|e| e.to_string())?;
     let macros = file
         .macros
         .into_iter()
         .map(Macro::normalized)
         .collect::<Result<Vec<_>, _>>()?;
     let max_id = macros.iter().map(|m| m.id).max().unwrap_or(0);
-    Ok((file.next_id.max(max_id + 1), macros))
+    Ok((file.next_id.max(max_id + 1), macros, migrated))
 }
 
-// Escribe en un temporal y renombra: un corte a mitad no deja el fichero truncado.
-fn write_atomic(path: &Path, file: &StoreFile) -> Result<(), String> {
-    let json = serde_json::to_vec_pretty(file).map_err(|e| e.to_string())?;
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|e| format!("No se pudo crear {}: {e}", dir.display()))?;
+// v1 no guardaba identidad ni revisión.
+fn migrate_v1(value: &mut Value) -> Result<(), String> {
+    let macros = value
+        .get_mut("macros")
+        .and_then(Value::as_array_mut)
+        .ok_or("falta la lista de macros")?;
+    for item in macros {
+        let fields = item.as_object_mut().ok_or("macro con formato inválido")?;
+        fields.insert("uuid".into(), json!(Uuid::new_v4()));
+        fields.insert("revision".into(), json!(FIRST_REVISION));
     }
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, json).map_err(|e| format!("No se pudieron guardar las macros: {e}"))?;
-    fs::rename(&tmp, path).map_err(|e| format!("No se pudieron guardar las macros: {e}"))
-}
-
-fn backup_corrupt(path: &Path) -> Result<PathBuf, String> {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let backup = path.with_extension(format!("corrupt-{stamp}.json"));
-    fs::rename(path, &backup)
-        .map_err(|e| format!("No se pudo respaldar {}: {e}", path.display()))?;
-    Ok(backup)
+    value["version"] = json!(STORE_SCHEMA_VERSION);
+    Ok(())
 }

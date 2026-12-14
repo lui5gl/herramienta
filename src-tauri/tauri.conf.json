@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "herramientas",
+  "productName": "Taller",
   "version": "0.1.0",
   "identifier": "com.lui5gl.herramientas",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "herramientas",
+        "title": "Taller",
         "width": 360,
         "height": 480,
         "resizable": false,

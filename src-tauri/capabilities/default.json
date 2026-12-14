@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window, the pen overlay and the macros manager",
-  "windows": ["main", "pen", "macros"],
-  "permissions": ["core:default", "core:window:allow-close"]
+  "description": "Capability for the main window, the pen overlay, the macros manager and the scripts manager",
+  "windows": ["main", "pen", "macros", "scripts"],
+  "permissions": ["core:default", "core:window:allow-close", "core:window:allow-hide"]
 }

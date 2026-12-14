@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { ark } from "@ark-ui/vue/factory";
 import { createToaster } from "@ark-ui/vue/toast";
-import { Circle, Plus, Square, Workflow } from "@lucide/vue";
+import { Circle, MousePointerClick, Plus, Square, Workflow } from "@lucide/vue";
 import { computed, ref } from "vue";
 import ErrorToaster from "../../shared/components/ErrorToaster.vue";
+import ImportDialog from "../../shared/components/ImportDialog.vue";
+import "../../shared/styles/window.css";
+import type { ImportPreviewView } from "../../shared/types/share";
 import { useMacros } from "../composables/useMacros";
 import { ICON_SIZE, ICON_STROKE, STOP_SHORTCUT_KEYS } from "../constants";
 import { MacroActivity } from "../types/macro";
@@ -30,11 +33,26 @@ const {
   record,
   play,
   stop,
+  importCode,
+  exportCode,
+  previewImport,
 } = useMacros((title, error) =>
   toaster.error({ title, description: String(error) }),
 );
 
+async function previewForDialog(code: string): Promise<ImportPreviewView> {
+  const preview = await previewImport(code);
+  return {
+    name: preview.name,
+    detail: `${preview.stepCount} pasos · sin atajo ni disparador`,
+    revision: preview.revision,
+    status: preview.status,
+    local: preview.local,
+  };
+}
+
 const recordMouseMoves = ref(true);
+const recording = computed(() => status.value.state === MacroActivity.Recording);
 const playingName = computed(
   () => macros.value.find((m) => m.id === playingId.value)?.name ?? null,
 );
@@ -48,55 +66,74 @@ const playingName = computed(
       /></span>
       <div class="title">
         <h1>Macros</h1>
-        <p>
-          Graba teclado y ratón. Detén la grabación o cualquier macro con
-          <kbd v-for="k in STOP_SHORTCUT_KEYS" :key="k">{{ k }}</kbd>
-        </p>
+        <p>Graba y repite acciones de teclado y ratón</p>
       </div>
       <span class="spacer" />
-      <CheckboxField v-model="recordMouseMoves" :disabled="busy"
-        >Incluir movimientos del ratón</CheckboxField
-      >
-      <ark.button type="button" class="secondary-button" @click="create">
-        <Plus :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-        Nueva macro
-      </ark.button>
-      <ark.button
-        type="button"
-        class="record-button"
-        :disabled="busy"
-        @click="record(recordMouseMoves)"
-      >
-        <Circle
-          :size="ICON_SIZE"
-          :stroke-width="ICON_STROKE"
-          fill="currentColor"
-        />
-        Grabar
-      </ark.button>
+      <div class="status" :class="`status--${status.state}`" role="status">
+        <span class="status-dot" />
+        <template v-if="status.state === MacroActivity.Playing">
+          Reproduciendo <strong>{{ playingName ?? "macro" }}</strong>
+        </template>
+        <template v-else-if="recording">Grabando… termina con</template>
+        <template v-else>Listo · detener con</template>
+        <span v-if="status.state !== MacroActivity.Playing" class="status-keys">
+          <kbd v-for="k in STOP_SHORTCUT_KEYS" :key="k">{{ k }}</kbd>
+        </span>
+        <ark.button
+          v-else
+          type="button"
+          class="status-stop"
+          aria-label="Detener reproducción"
+          @click="stop"
+        >
+          <Square :size="12" :stroke-width="0" fill="currentColor" />
+        </ark.button>
+      </div>
+      <div class="record-group">
+        <CheckboxField v-model="recordMouseMoves" :disabled="busy"
+          >Movimientos del ratón</CheckboxField
+        >
+        <ark.button
+          type="button"
+          class="record-button"
+          :class="{ 'record-button--live': recording }"
+          :disabled="busy"
+          @click="record(recordMouseMoves)"
+        >
+          <span class="record-dot"
+            ><Circle :size="10" :stroke-width="0" fill="currentColor"
+          /></span>
+          {{ recording ? "Grabando" : "Grabar" }}
+        </ark.button>
+      </div>
     </header>
-
-    <div
-      v-if="status.state === MacroActivity.Playing"
-      class="status-bar"
-      role="status"
-    >
-      Reproduciendo <strong>{{ playingName ?? "macro" }}</strong>
-      <ark.button type="button" class="ghost-button" @click="stop">
-        <Square :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-        Detener
-      </ark.button>
-    </div>
 
     <div class="body">
       <aside class="sidebar">
-        <MacroList
-          v-if="macros.length > 0"
-          v-model:selected-id="selectedId"
-          :macros="macros"
-          :playing-id="playingId"
-        />
-        <p v-else class="empty-list">Sin macros guardadas.</p>
+        <div class="sidebar-head">
+          <span class="sidebar-label">Biblioteca</span>
+          <span class="sidebar-count">{{ macros.length }}</span>
+        </div>
+        <div class="sidebar-actions">
+          <ark.button type="button" class="primary-button" @click="create">
+            <Plus :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+            Nueva
+          </ark.button>
+          <ImportDialog
+            subject="una macro"
+            :preview="previewForDialog"
+            :apply="importCode"
+          />
+        </div>
+        <div class="sidebar-list">
+          <MacroList
+            v-if="macros.length > 0"
+            v-model:selected-id="selectedId"
+            :macros="macros"
+            :playing-id="playingId"
+          />
+          <p v-else class="empty-list">Sin macros guardadas.</p>
+        </div>
       </aside>
 
       <main class="content">
@@ -106,21 +143,45 @@ const playingName = computed(
           :macro="selected"
           :playing="playingId === selected.id"
           :busy="busy"
+          :load-share-code="exportCode"
           @save="save"
           @play="play"
           @stop="stop"
           @remove="remove"
         />
         <div v-else class="empty">
-          <Workflow :size="40" :stroke-width="1.5" />
-          <h2>Aún no hay macros</h2>
+          <span class="empty-icon"
+            ><Workflow :size="30" :stroke-width="1.75"
+          /></span>
+          <h2>Automatiza tu primera tarea</h2>
           <p>
-            Crea una <strong>Nueva macro</strong> y añade los pasos a mano
-            (clics, texto, teclas, esperas…), o pulsa <strong>Grabar</strong>,
-            realiza las acciones y termina con
-            <kbd v-for="k in STOP_SHORTCUT_KEYS" :key="k">{{ k }}</kbd
-            >. Después podrás asignarle un atajo o una aplicación que la inicie.
+            Graba lo que haces o constrúyelo paso a paso. Después podrás
+            lanzarlo con un atajo o al abrir una aplicación.
           </p>
+          <div class="empty-options">
+            <ark.button
+              type="button"
+              class="empty-option"
+              :disabled="busy"
+              @click="record(recordMouseMoves)"
+            >
+              <span class="empty-option-icon empty-option-icon--record"
+                ><Circle :size="14" :stroke-width="0" fill="currentColor"
+              /></span>
+              <strong>Grabar acciones</strong>
+              <small
+                >Termina con
+                <kbd v-for="k in STOP_SHORTCUT_KEYS" :key="k">{{ k }}</kbd></small
+              >
+            </ark.button>
+            <ark.button type="button" class="empty-option" @click="create">
+              <span class="empty-option-icon"
+                ><MousePointerClick :size="16" :stroke-width="ICON_STROKE"
+              /></span>
+              <strong>Crear a mano</strong>
+              <small>Clics, texto, teclas y esperas</small>
+            </ark.button>
+          </div>
         </div>
       </main>
     </div>
@@ -129,197 +190,6 @@ const playingName = computed(
   </div>
 </template>
 
-<style>
-:root {
-  --background: #f6f6f8;
-  --surface: #ffffff;
-  --field: #ffffff;
-  --hover: rgba(0, 0, 0, 0.05);
-  --border: rgba(0, 0, 0, 0.1);
-  --text: #16161a;
-  --text-muted: rgba(22, 22, 26, 0.62);
-  --accent: #005fb8;
-  --danger: #c42b1c;
-  font-family: "Geist Variable", "Segoe UI", sans-serif;
-  font-size: 14px;
-  color: var(--text);
-  background: var(--background);
-  -webkit-font-smoothing: antialiased;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #1b1b20;
-    --surface: #24242b;
-    --field: #1f1f25;
-    --hover: rgba(255, 255, 255, 0.06);
-    --border: rgba(255, 255, 255, 0.1);
-    --text: #f5f5f7;
-    --text-muted: rgba(245, 245, 247, 0.62);
-    --accent: #4cc2ff;
-    --danger: #ff6b5e;
-  }
-}
-
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-}
-
-kbd {
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  background: var(--surface);
-  font-family: "Geist Mono Variable", monospace;
-  font-size: 0.75rem;
-}
-
-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-:is(button, input, textarea):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* ---------- Desplegables de Ark (Select, Combobox), teletransportados al body ---------- */
-
-.popover {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: var(--reference-width);
-  max-height: min(var(--available-height, 320px), 320px);
-  padding: 4px;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.85rem;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-  outline: none;
-}
-
-.popover[data-state="open"] {
-  animation: popover-in 0.12s ease-out;
-}
-
-@keyframes popover-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-}
-
-.popover-group-label {
-  padding: 6px 8px 2px;
-  color: var(--text-muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.popover-item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 5px 8px;
-  border-radius: 5px;
-  cursor: pointer;
-}
-
-.popover-item[data-highlighted] {
-  background: var(--hover);
-}
-
-.popover-item[data-state="checked"] {
-  color: var(--accent);
-}
-
-.popover-empty {
-  padding: 8px;
-  color: var(--text-muted);
-}
-
-.icon-button,
-.ghost-button,
-.secondary-button,
-.primary-button,
-.danger-button {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.icon-button {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  background: transparent;
-  color: var(--text-muted);
-}
-
-.ghost-button,
-.secondary-button,
-.primary-button,
-.danger-button {
-  padding: 7px 12px;
-}
-
-.ghost-button {
-  background: transparent;
-}
-
-.icon-button:hover:not(:disabled),
-.ghost-button:hover:not(:disabled) {
-  background: var(--hover);
-}
-
-.secondary-button {
-  border-color: var(--border);
-  background: var(--surface);
-}
-
-.primary-button {
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
-}
-
-.danger-button {
-  background: transparent;
-  color: var(--danger);
-}
-
-.danger-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-}
-</style>
-
 <style scoped>
 .window {
   display: flex;
@@ -327,111 +197,369 @@ button:disabled {
   height: 100%;
 }
 
+/* Halo de color de fondo: da profundidad sin competir con el contenido */
+.window {
+  background:
+    radial-gradient(900px 420px at 100% -10%, color-mix(in srgb, #8b5cf6 12%, transparent), transparent 70%),
+    radial-gradient(700px 380px at 0% 110%, color-mix(in srgb, #4c8cff 10%, transparent), transparent 70%),
+    var(--background);
+}
+
 .topbar {
+  position: relative;
+  z-index: 2;
   display: flex;
-  gap: 12px;
+  gap: 14px;
   align-items: center;
-  padding: 14px 20px;
+  min-height: 64px;
+  padding: 0 20px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  backdrop-filter: blur(16px) saturate(160%);
 }
 
 .logo {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #16c60c, #0078d4);
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 11px;
+  background: linear-gradient(135deg, #4c8cff, #8b5cf6);
   color: #fff;
+  box-shadow:
+    0 6px 16px color-mix(in srgb, #8b5cf6 35%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.title {
+  min-width: 0;
 }
 
 .title h1 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
 }
 
 .title p {
-  display: flex;
-  gap: 3px;
-  align-items: center;
-  margin: 2px 0 0;
+  margin: 1px 0 0;
+  overflow: hidden;
   color: var(--text-muted);
   font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .spacer {
   flex: 1;
 }
 
-.record-button {
+/* ---------- Indicador de actividad ---------- */
+
+.status {
+  --status-color: #16a34a;
   display: inline-flex;
+  flex-shrink: 0;
   gap: 6px;
   align-items: center;
-  padding: 8px 14px;
+  height: 30px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.status--recording {
+  --status-color: #e81123;
+  border-color: color-mix(in srgb, #e81123 35%, transparent);
+  background: color-mix(in srgb, #e81123 8%, var(--surface));
+  color: var(--text);
+}
+
+.status--playing {
+  border-color: color-mix(in srgb, #16a34a 35%, transparent);
+  background: color-mix(in srgb, #16a34a 8%, var(--surface));
+  color: var(--text);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-color);
+}
+
+.status--recording .status-dot,
+.status--playing .status-dot {
+  animation: pulse 1.2s ease-out infinite;
+}
+
+.status-keys {
+  display: inline-flex;
+  gap: 3px;
+  margin-right: 4px;
+}
+
+.status-stop {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   border: none;
-  border-radius: 8px;
-  background: #e81123;
+  border-radius: 50%;
+  background: #16a34a;
   color: #fff;
-  font: inherit;
-  font-weight: 600;
   cursor: pointer;
 }
 
-.record-button:hover:not(:disabled) {
-  background: #c50f1f;
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-color) 60%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
 }
 
-.status-bar {
+/* ---------- Grabación ---------- */
+
+.record-group {
   display: flex;
+  flex-shrink: 0;
+  gap: 12px;
+  align-items: center;
+  height: 40px;
+  padding: 0 4px 0 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+.record-button {
+  display: inline-flex;
   gap: 8px;
   align-items: center;
-  padding: 8px 20px;
-  background: color-mix(in srgb, #16a34a 14%, var(--background));
-  font-size: 0.85rem;
+  height: 30px;
+  padding: 0 14px 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f43f5e, #e11d48);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  box-shadow: 0 4px 12px color-mix(in srgb, #e11d48 35%, transparent);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
 }
+
+.record-button:hover:not(:disabled) {
+  box-shadow: 0 6px 18px color-mix(in srgb, #e11d48 45%, transparent);
+  transform: translateY(-1px);
+}
+
+.record-button:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.record-dot {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.record-button--live:disabled {
+  opacity: 1;
+}
+
+.record-button--live .record-dot {
+  animation: blink 1s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* ---------- Biblioteca ---------- */
 
 .body {
   display: grid;
   flex: 1;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 264px 1fr;
   min-height: 0;
 }
 
 .sidebar {
-  padding: 12px;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+
+.sidebar-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 18px 16px 10px;
+}
+
+.sidebar-label {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sidebar-count {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+
+.sidebar-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 12px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-list {
+  flex: 1;
+  padding: 10px 8px 12px;
+  overflow-y: auto;
 }
 
 .empty-list {
+  margin: 0;
   padding: 8px;
   color: var(--text-muted);
+  font-size: 0.85rem;
 }
 
 .content {
-  padding: 20px 24px 0;
+  padding: 24px 32px 0;
   overflow-y: auto;
 }
+
+/* ---------- Estado vacío ---------- */
 
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 420px;
-  margin: 80px auto 0;
+  max-width: 520px;
+  margin: 72px auto 0;
   color: var(--text-muted);
   text-align: center;
 }
 
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 20px;
+  background: linear-gradient(135deg, #4c8cff, #8b5cf6);
+  color: #fff;
+  box-shadow: 0 12px 32px color-mix(in srgb, #8b5cf6 35%, transparent);
+}
+
 .empty h2 {
-  margin: 12px 0 4px;
+  margin: 18px 0 6px;
   color: var(--text);
-  font-size: 1.1rem;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
 }
 
 .empty p {
+  margin: 0 0 24px;
   line-height: 1.6;
+}
+
+.empty-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 100%;
+}
+
+.empty-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.empty-option:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+}
+
+.empty-option strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.empty-option small {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.empty-option-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.empty-option-icon--record {
+  background: color-mix(in srgb, #e11d48 14%, transparent);
+  color: #e11d48;
 }
 
 /* ---------- Tema del aviso de error ---------- */

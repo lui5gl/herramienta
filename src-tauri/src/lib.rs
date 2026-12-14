@@ -1,6 +1,9 @@
 mod launcher;
 mod macros;
 mod pen;
+mod scripts;
+mod share;
+mod storage;
 mod tray;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -28,15 +31,37 @@ pub fn run() {
             macros::commands::play_macro,
             macros::commands::stop_macro,
             macros::commands::get_macro_status,
-            macros::commands::list_running_apps
+            macros::commands::list_running_apps,
+            macros::commands::export_macro,
+            macros::commands::preview_macro_import,
+            macros::commands::import_macro,
+            scripts::commands::open_scripts,
+            scripts::commands::list_scripts,
+            scripts::commands::create_script,
+            scripts::commands::save_script,
+            scripts::commands::delete_script,
+            scripts::commands::list_running_scripts,
+            scripts::commands::start_script,
+            scripts::commands::stop_script,
+            scripts::commands::lint_script,
+            scripts::commands::list_script_history,
+            scripts::commands::export_script,
+            scripts::commands::preview_script_import,
+            scripts::commands::import_script
         ])
         .setup(|app| {
             launcher::anchor_bottom_right(app.handle())?;
             launcher::keep_resident(app.handle());
             macros::setup(app.handle())?;
+            scripts::setup(app.handle())?;
             tray::create(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                scripts::shutdown(app);
+            }
+        });
 }
