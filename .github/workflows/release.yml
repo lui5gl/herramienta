@@ -1,0 +1,89 @@
+name: Release
+
+# Solo al publicar un tag de versión (v1.2.3, v1.2.3-beta.1): ni push, ni PR, ni cron.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+# Un re-tag cancela la ejecución anterior del mismo tag en vez de pagar dos.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Solo las librerías x64 del SDK de Windows (cargo-xwin baja también arm64 por defecto).
+  XWIN_ARCH: x86_64
+  XWIN_ACCEPT_LICENSE: "1"
+
+jobs:
+  windows-installer:
+    # Compilación cruzada desde Linux: el minuto cuesta la mitad que en Windows y el FS es más rápido.
+    # Sin caché a propósito: las cachés creadas en un tag no son visibles desde otros tags.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Validar versión del tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' no es semver (vX.Y.Z[-pre])"
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+          [[ "$version" == *-* ]] && echo "prerelease=true" >> "$GITHUB_OUTPUT" || echo "prerelease=false" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Dependencias del sistema (NSIS, lld, llvm-rc)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends nsis lld llvm
+
+      - name: Target Rust Windows
+        run: rustup target add x86_64-pc-windows-msvc
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-xwin
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Instalar dependencias JS
+        run: |
+          npm install -g pnpm@10 --silent
+          pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Compilar instalador NSIS
+        run: >
+          pnpm tauri build --ci
+          --runner cargo-xwin
+          --target x86_64-pc-windows-msvc
+          --bundles nsis
+          --config '{"version":"${{ steps.version.outputs.value }}"}'
+
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease_flag=""
+          [[ "${{ steps.version.outputs.prerelease }}" == "true" ]] && prerelease_flag="--prerelease"
+          gh release create "$GITHUB_REF_NAME" \
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Taller $GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag \
+            $prerelease_flag
