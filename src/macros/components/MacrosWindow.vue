@@ -459,6 +459,9 @@ const playingName = computed(
 }
 
 .content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   padding: 24px 32px 0;
   overflow-y: auto;
 }
@@ -469,6 +472,7 @@ const playingName = computed(
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
   max-width: 520px;
   margin: 72px auto 0;
   color: var(--text-muted);
