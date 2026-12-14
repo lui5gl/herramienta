@@ -1,0 +1,176 @@
+/* Controles del panel de proxy sobre los tokens de cristal del launcher */
+.proxy,
+.proxy-dialog {
+  --border: var(--glass-border);
+  --field: var(--glass);
+  --hover: var(--glass-hover);
+  --danger: #e5484d;
+  --accent-fill: #0a6fd1;
+  --danger-fill: #d13438;
+  color-scheme: light dark;
+}
+
+.proxy-btn {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease;
+}
+
+.proxy-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.proxy-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.proxy-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.proxy-btn--icon {
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.proxy-btn--primary {
+  background: var(--accent-fill);
+  color: #fff;
+  font-weight: 600;
+}
+
+.proxy-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-fill) 85%, #000);
+}
+
+.proxy-btn--danger {
+  color: var(--danger);
+}
+
+.proxy-btn--danger-solid {
+  background: var(--danger-fill);
+  color: #fff;
+  font-weight: 600;
+}
+
+.proxy-btn--danger-solid:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-fill) 85%, #000);
+}
+
+.proxy :is(button, input, textarea):focus-visible,
+.proxy-dialog button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.proxy-label {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.proxy-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  user-select: text;
+}
+
+.proxy-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.proxy-input[data-invalid] {
+  border-color: var(--danger);
+}
+
+.proxy-input--area {
+  font-family: "Geist Mono Variable", monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  resize: none;
+}
+
+.proxy-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.proxy-hint--error {
+  color: var(--danger);
+}
+
+/* ---------- Diálogo de confirmación, teletransportado al body ---------- */
+
+.proxy-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(10, 10, 20, 0.35);
+  backdrop-filter: blur(4px);
+}
+
+.proxy-dialog-positioner {
+  position: fixed;
+  inset: 0;
+  z-index: 101;
+  display: grid;
+  place-items: center;
+}
+
+.proxy-dialog {
+  width: calc(100vw - 48px);
+  box-sizing: border-box;
+  padding: 18px 18px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: Canvas;
+  color: CanvasText;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.3);
+  outline: none;
+}
+
+.proxy-dialog-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.proxy-dialog-desc {
+  margin: 6px 0 14px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.proxy-dialog-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

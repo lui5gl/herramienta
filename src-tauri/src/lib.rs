@@ -1,6 +1,7 @@
 mod launcher;
 mod macros;
 mod pen;
+mod proxy;
 mod scripts;
 mod share;
 mod storage;
@@ -21,6 +22,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             pen::commands::open_pen,
             pen::commands::set_pen_passthrough,
+            proxy::commands::list_proxies,
+            proxy::commands::get_proxy_status,
+            proxy::commands::create_proxy,
+            proxy::commands::save_proxy,
+            proxy::commands::delete_proxy,
+            proxy::commands::set_active_proxy,
             macros::commands::open_macros,
             macros::commands::list_macros,
             macros::commands::create_macro,
@@ -54,6 +61,7 @@ pub fn run() {
             launcher::keep_resident(app.handle());
             macros::setup(app.handle())?;
             scripts::setup(app.handle())?;
+            proxy::setup(app.handle())?;
             tray::create(app.handle())?;
             Ok(())
         })

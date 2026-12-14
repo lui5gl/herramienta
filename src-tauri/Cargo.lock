@@ -1197,6 +1197,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "uuid",
  "windows",
+ "winreg",
 ]
 
 [[package]]
