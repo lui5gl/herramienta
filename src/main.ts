@@ -3,11 +3,16 @@ import "@fontsource-variable/geist-mono";
 import { createApp, type Component } from "vue";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { PEN_WINDOW_LABEL } from "./pen";
+import { MACROS_WINDOW_LABEL } from "./macros";
 
 // Import dinámico: cada ventana carga solo su componente y sus estilos globales.
 function loadRoot(): Promise<Component> {
-  if (getCurrentWebviewWindow().label === PEN_WINDOW_LABEL) {
+  const label = getCurrentWebviewWindow().label;
+  if (label === PEN_WINDOW_LABEL) {
     return import("./pen/components/PenOverlay.vue").then((m) => m.default);
+  }
+  if (label === MACROS_WINDOW_LABEL) {
+    return import("./macros/components/MacrosWindow.vue").then((m) => m.default);
   }
   return import("./launcher/components/LauncherFlyout.vue").then((m) => m.default);
 }

@@ -1,4 +1,4 @@
-use tauri::{AppHandle, Manager, PhysicalPosition};
+use tauri::{AppHandle, Manager, PhysicalPosition, WindowEvent};
 
 /// Debe coincidir con la etiqueta de la ventana en tauri.conf.json.
 const LAUNCHER_WINDOW_LABEL: &str = "main";
@@ -38,4 +38,36 @@ pub fn hide(app: &AppHandle) -> tauri::Result<()> {
         Some(window) => window.hide(),
         None => Ok(()),
     }
+}
+
+pub fn show_and_focus(app: &AppHandle) -> tauri::Result<()> {
+    match app.get_webview_window(LAUNCHER_WINDOW_LABEL) {
+        Some(window) => {
+            window.show()?;
+            window.set_focus()
+        }
+        None => Ok(()),
+    }
+}
+
+pub fn toggle(app: &AppHandle) -> tauri::Result<()> {
+    match app.get_webview_window(LAUNCHER_WINDOW_LABEL) {
+        Some(window) if window.is_visible()? => window.hide(),
+        Some(_) => show_and_focus(app),
+        None => Ok(()),
+    }
+}
+
+// Cerrar el launcher lo oculta: la app sigue en la bandeja para atender atajos y disparadores.
+pub fn keep_resident(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(LAUNCHER_WINDOW_LABEL) else {
+        return;
+    };
+    let handle = window.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = handle.hide();
+        }
+    });
 }

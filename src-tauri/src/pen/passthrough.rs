@@ -21,7 +21,7 @@ impl PenState {
 }
 
 // Global: en modo trabajo la superposición no recibe teclado ni ratón.
-pub(super) fn passthrough_shortcut() -> Shortcut {
+pub(crate) fn passthrough_shortcut() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyD)
 }
 
