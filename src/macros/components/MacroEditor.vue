@@ -193,197 +193,199 @@ function confirmRemove(): void {
 
 <template>
   <form class="editor" @submit.prevent="canSave && emit('save', draft)">
-    <section class="hero" :style="macroAccentVars(macro.id)">
-      <span class="hero-avatar" aria-hidden="true">{{
-        macroInitial(draft.name)
-      }}</span>
-      <div class="hero-main">
-        <Field.Root :invalid="!nameValid">
-          <Field.Label class="visually-hidden">Nombre de la macro</Field.Label>
-          <Field.Input
-            v-model="draft.name"
-            class="name-input"
-            :maxlength="MACRO_NAME_MAX_CHARS"
-          />
-        </Field.Root>
-        <div class="stats">
-          <span class="stat">
-            <ListOrdered :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
-            <strong>{{ draft.steps.length }}</strong> pasos
-          </span>
-          <span class="stat">
-            <Clock :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
-            <strong>{{ duration }}</strong>
-          </span>
-          <span class="stat">
-            <History :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
-            v{{ macro.revision }}
-          </span>
-          <span v-if="draft.hotkey" class="stat">
-            <Keyboard :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
-            <kbd v-for="k in hotkeyKeys(draft.hotkey)" :key="k">{{ k }}</kbd>
-          </span>
-          <span v-if="draft.appTrigger?.exeName" class="stat">
-            <AppWindow :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
-            {{ draft.appTrigger.exeName }}
-          </span>
+    <div class="scroll">
+      <section class="hero" :style="macroAccentVars(macro.id)">
+        <span class="hero-avatar" aria-hidden="true">{{
+          macroInitial(draft.name)
+        }}</span>
+        <div class="hero-main">
+          <Field.Root :invalid="!nameValid">
+            <Field.Label class="visually-hidden">Nombre de la macro</Field.Label>
+            <Field.Input
+              v-model="draft.name"
+              class="name-input"
+              :maxlength="MACRO_NAME_MAX_CHARS"
+            />
+          </Field.Root>
+          <div class="stats">
+            <span class="stat">
+              <ListOrdered :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+              <strong>{{ draft.steps.length }}</strong> pasos
+            </span>
+            <span class="stat">
+              <Clock :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+              <strong>{{ duration }}</strong>
+            </span>
+            <span class="stat">
+              <History :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+              v{{ macro.revision }}
+            </span>
+            <span v-if="draft.hotkey" class="stat">
+              <Keyboard :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+              <kbd v-for="k in hotkeyKeys(draft.hotkey)" :key="k">{{ k }}</kbd>
+            </span>
+            <span v-if="draft.appTrigger?.exeName" class="stat">
+              <AppWindow :size="STAT_ICON_SIZE" :stroke-width="ICON_STROKE" />
+              {{ draft.appTrigger.exeName }}
+            </span>
+          </div>
         </div>
+        <ark.button
+          v-if="playing"
+          type="button"
+          class="play-button play-button--stop"
+          @click="emit('stop')"
+        >
+          <span class="play-icon"
+            ><Square :size="14" :stroke-width="0" fill="currentColor"
+          /></span>
+          Detener
+        </ark.button>
+        <ark.button
+          v-else
+          type="button"
+          class="play-button"
+          :disabled="playDisabledReason !== null"
+          :title="playDisabledReason ?? 'Reproducir la macro'"
+          @click="emit('play', macro.id)"
+        >
+          <span class="play-icon"
+            ><Play :size="14" :stroke-width="0" fill="currentColor"
+          /></span>
+          Reproducir
+        </ark.button>
+      </section>
+
+      <div class="cards">
+        <section class="card">
+          <h3>
+            <Gauge :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+            Reproducción
+          </h3>
+          <div class="field">
+            <span class="label">Velocidad</span>
+            <span class="inline">
+              <NumberField
+                v-model="draft.playback.speed"
+                label="Velocidad"
+                :min="SPEED_MIN"
+                :max="SPEED_MAX"
+                :step="SPEED_STEP"
+              />
+              <SegmentGroup.Root
+                class="chips"
+                :model-value="speedPreset"
+                @value-change="setSpeedPreset"
+              >
+                <SegmentGroup.Label class="visually-hidden"
+                  >Velocidades predefinidas</SegmentGroup.Label
+                >
+                <SegmentGroup.Item
+                  v-for="preset in SPEED_PRESETS"
+                  :key="preset"
+                  :value="preset.toString()"
+                  class="chip"
+                >
+                  <SegmentGroup.ItemText>{{ preset }}×</SegmentGroup.ItemText>
+                  <SegmentGroup.ItemControl />
+                  <SegmentGroup.ItemHiddenInput />
+                </SegmentGroup.Item>
+              </SegmentGroup.Root>
+            </span>
+          </div>
+          <div class="field">
+            <span class="label">Repeticiones</span>
+            <span class="inline">
+              <NumberField
+                v-model="draft.playback.repeatCount"
+                label="Número de repeticiones"
+                :min="1"
+                :max="REPEAT_MAX"
+                integer
+                :disabled="infinite"
+                :blank="infinite"
+              />
+              <CheckboxField v-model="infinite">Sin fin</CheckboxField>
+            </span>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>
+            <Zap :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+            Disparadores
+          </h3>
+          <div class="field">
+            <span class="label">Atajo de teclado</span>
+            <HotkeyInput v-model="draft.hotkey" />
+            <small>Inicia la macro; pulsarlo de nuevo la detiene.</small>
+          </div>
+          <div class="field field--divided">
+            <Switch.Root
+              class="switch"
+              :checked="draft.appTrigger !== null"
+              @update:checked="setAppTriggerEnabled"
+            >
+              <Switch.Control class="switch-control">
+                <Switch.Thumb class="switch-thumb" />
+              </Switch.Control>
+              <Switch.Label>Iniciar al abrir una aplicación</Switch.Label>
+              <Switch.HiddenInput />
+            </Switch.Root>
+            <span v-if="draft.appTrigger" class="inline">
+              <Combobox.Root
+                class="exe"
+                :collection="appCollection"
+                :input-value="draft.appTrigger.exeName"
+                :invalid="!exeValid"
+                allow-custom-value
+                open-on-click
+                @input-value-change="onExeInput"
+                @open-change="onExeOpenChange"
+              >
+                <Combobox.Label class="visually-hidden"
+                  >Ejecutable que dispara la macro</Combobox.Label
+                >
+                <Combobox.Control class="exe-control">
+                  <Combobox.Input class="exe-input" placeholder="notepad.exe" />
+                  <Combobox.Trigger class="exe-trigger">
+                    <ChevronDown :size="CHEVRON_SIZE" :stroke-width="2" />
+                  </Combobox.Trigger>
+                </Combobox.Control>
+                <Teleport to="body">
+                  <Combobox.Positioner>
+                    <Combobox.Content class="popover">
+                      <Combobox.Empty class="popover-empty"
+                        >Ninguna aplicación abierta coincide</Combobox.Empty
+                      >
+                      <Combobox.Item
+                        v-for="app in appCollection.items"
+                        :key="app"
+                        :item="app"
+                        class="popover-item"
+                      >
+                        <Combobox.ItemText>{{ app }}</Combobox.ItemText>
+                      </Combobox.Item>
+                    </Combobox.Content>
+                  </Combobox.Positioner>
+                </Teleport>
+              </Combobox.Root>
+              <NumberField
+                v-model="startDelaySeconds"
+                class="delay-input"
+                label="Retardo inicial en segundos"
+                :min="0"
+                :max="START_DELAY_MAX_MS / MS_PER_SECOND"
+                :step="DELAY_STEP_SECONDS"
+              />
+              <span class="unit">s de espera</span>
+            </span>
+          </div>
+        </section>
       </div>
-      <ark.button
-        v-if="playing"
-        type="button"
-        class="play-button play-button--stop"
-        @click="emit('stop')"
-      >
-        <span class="play-icon"
-          ><Square :size="14" :stroke-width="0" fill="currentColor"
-        /></span>
-        Detener
-      </ark.button>
-      <ark.button
-        v-else
-        type="button"
-        class="play-button"
-        :disabled="playDisabledReason !== null"
-        :title="playDisabledReason ?? 'Reproducir la macro'"
-        @click="emit('play', macro.id)"
-      >
-        <span class="play-icon"
-          ><Play :size="14" :stroke-width="0" fill="currentColor"
-        /></span>
-        Reproducir
-      </ark.button>
-    </section>
 
-    <div class="cards">
-      <section class="card">
-        <h3>
-          <Gauge :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-          Reproducción
-        </h3>
-        <div class="field">
-          <span class="label">Velocidad</span>
-          <span class="inline">
-            <NumberField
-              v-model="draft.playback.speed"
-              label="Velocidad"
-              :min="SPEED_MIN"
-              :max="SPEED_MAX"
-              :step="SPEED_STEP"
-            />
-            <SegmentGroup.Root
-              class="chips"
-              :model-value="speedPreset"
-              @value-change="setSpeedPreset"
-            >
-              <SegmentGroup.Label class="visually-hidden"
-                >Velocidades predefinidas</SegmentGroup.Label
-              >
-              <SegmentGroup.Item
-                v-for="preset in SPEED_PRESETS"
-                :key="preset"
-                :value="preset.toString()"
-                class="chip"
-              >
-                <SegmentGroup.ItemText>{{ preset }}×</SegmentGroup.ItemText>
-                <SegmentGroup.ItemControl />
-                <SegmentGroup.ItemHiddenInput />
-              </SegmentGroup.Item>
-            </SegmentGroup.Root>
-          </span>
-        </div>
-        <div class="field">
-          <span class="label">Repeticiones</span>
-          <span class="inline">
-            <NumberField
-              v-model="draft.playback.repeatCount"
-              label="Número de repeticiones"
-              :min="1"
-              :max="REPEAT_MAX"
-              integer
-              :disabled="infinite"
-              :blank="infinite"
-            />
-            <CheckboxField v-model="infinite">Sin fin</CheckboxField>
-          </span>
-        </div>
-      </section>
-
-      <section class="card">
-        <h3>
-          <Zap :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-          Disparadores
-        </h3>
-        <div class="field">
-          <span class="label">Atajo de teclado</span>
-          <HotkeyInput v-model="draft.hotkey" />
-          <small>Inicia la macro; pulsarlo de nuevo la detiene.</small>
-        </div>
-        <div class="field field--divided">
-          <Switch.Root
-            class="switch"
-            :checked="draft.appTrigger !== null"
-            @update:checked="setAppTriggerEnabled"
-          >
-            <Switch.Control class="switch-control">
-              <Switch.Thumb class="switch-thumb" />
-            </Switch.Control>
-            <Switch.Label>Iniciar al abrir una aplicación</Switch.Label>
-            <Switch.HiddenInput />
-          </Switch.Root>
-          <span v-if="draft.appTrigger" class="inline">
-            <Combobox.Root
-              class="exe"
-              :collection="appCollection"
-              :input-value="draft.appTrigger.exeName"
-              :invalid="!exeValid"
-              allow-custom-value
-              open-on-click
-              @input-value-change="onExeInput"
-              @open-change="onExeOpenChange"
-            >
-              <Combobox.Label class="visually-hidden"
-                >Ejecutable que dispara la macro</Combobox.Label
-              >
-              <Combobox.Control class="exe-control">
-                <Combobox.Input class="exe-input" placeholder="notepad.exe" />
-                <Combobox.Trigger class="exe-trigger">
-                  <ChevronDown :size="CHEVRON_SIZE" :stroke-width="2" />
-                </Combobox.Trigger>
-              </Combobox.Control>
-              <Teleport to="body">
-                <Combobox.Positioner>
-                  <Combobox.Content class="popover">
-                    <Combobox.Empty class="popover-empty"
-                      >Ninguna aplicación abierta coincide</Combobox.Empty
-                    >
-                    <Combobox.Item
-                      v-for="app in appCollection.items"
-                      :key="app"
-                      :item="app"
-                      class="popover-item"
-                    >
-                      <Combobox.ItemText>{{ app }}</Combobox.ItemText>
-                    </Combobox.Item>
-                  </Combobox.Content>
-                </Combobox.Positioner>
-              </Teleport>
-            </Combobox.Root>
-            <NumberField
-              v-model="startDelaySeconds"
-              class="delay-input"
-              label="Retardo inicial en segundos"
-              :min="0"
-              :max="START_DELAY_MAX_MS / MS_PER_SECOND"
-              :step="DELAY_STEP_SECONDS"
-            />
-            <span class="unit">s de espera</span>
-          </span>
-        </div>
-      </section>
+      <StepList v-model="draft.steps" />
     </div>
-
-    <StepList v-model="draft.steps" />
 
     <footer class="actions" :class="{ 'actions--dirty': dirty }">
       <Dialog.Root v-model:open="deleteDialogOpen" role="alertdialog">
@@ -452,10 +454,31 @@ function confirmRemove(): void {
 <style scoped>
 .editor {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 16px;
+  width: 100%;
+  min-height: 0;
   max-width: 1100px;
   margin: 0 auto;
+}
+
+/* Solo el contenido se desplaza; la barra de acciones queda fija debajo sin tapar nada */
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  margin-inline: -4px -16px;
+  padding: 2px 16px 4px 4px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* Sin esto los bloques con overflow propio (lista de pasos) se aplastan en vez de desplazarse */
+.scroll > * {
+  flex-shrink: 0;
 }
 
 /* ---------- Cabecera de la macro ---------- */
@@ -803,15 +826,14 @@ function confirmRemove(): void {
   translate: 14px 0;
 }
 
-/* Barra flotante: se resalta cuando hay cambios sin guardar */
+/* Se resalta cuando hay cambios sin guardar */
 .actions {
-  position: sticky;
-  bottom: 16px;
-  z-index: 1;
   display: flex;
+  flex-shrink: 0;
   gap: 8px;
   align-items: center;
-  margin: 4px 0 16px;
+  margin: 0 0 16px;
+  container-type: inline-size;
   padding: 8px 8px 8px 10px;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -837,6 +859,18 @@ function confirmRemove(): void {
 .hint {
   color: var(--text-muted);
   font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* Umbral = ancho que necesitan los botones más el aviso; por debajo solo lo leen los lectores de pantalla */
+@container (max-width: 680px) {
+  .hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .hint--error {

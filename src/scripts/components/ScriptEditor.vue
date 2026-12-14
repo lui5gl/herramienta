@@ -11,7 +11,7 @@ import {
   Trash2,
   Undo2,
 } from "@lucide/vue";
-import { computed, ref, toRaw, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, toRaw, useTemplateRef, watch } from "vue";
 import ShareDialog from "../../shared/components/ShareDialog.vue";
 import { formatDateTime } from "../../shared/format";
 import {
@@ -56,12 +56,30 @@ const deleteDialogOpen = ref(false);
 const linting = ref(false);
 const lintResult = ref<{ content: string; report: LintReport } | null>(null);
 const codeEditor = useTemplateRef<InstanceType<typeof CodeEditor>>("codeEditor");
+const lintPanel = useTemplateRef<InstanceType<typeof LintPanel>>("lintPanel");
+const outputPanel = useTemplateRef<InstanceType<typeof ScriptOutputPanel>>("outputPanel");
 
 // Solo un cambio guardado (nueva revisión) reinicia el borrador; anotar una ejecución no lo toca.
 watch(
   () => props.script.revision,
   () => {
     draft.value = structuredClone(toRaw(props.script));
+  },
+);
+
+// Los paneles se añaden bajo el editor: se acercan a la vista para que el resultado no quede oculto.
+async function reveal(panel: { $el: Element } | null): Promise<void> {
+  await nextTick();
+  panel?.$el.scrollIntoView({ block: "nearest" });
+}
+
+// Solo una ejecución nueva: la que ya existe al abrir el script no debe mover el scroll.
+watch(
+  () => props.run?.startedAt,
+  (startedAt) => {
+    if (startedAt !== undefined) {
+      void reveal(outputPanel.value);
+    }
   },
 );
 
@@ -97,6 +115,9 @@ async function runLint(): Promise<void> {
   try {
     const report = await props.lint(props.script.language, content);
     lintResult.value = report ? { content, report } : null;
+    if (report) {
+      void reveal(lintPanel.value);
+    }
   } finally {
     linting.value = false;
   }
@@ -123,96 +144,99 @@ function confirmRemove(): void {
 
 <template>
   <form class="editor" @submit.prevent="canSave && emit('save', draft)">
-    <header class="hero" :class="`hero--${script.language}`">
-      <span
-        class="lang-avatar hero-avatar"
-        :class="`lang-avatar--${script.language}`"
-        aria-hidden="true"
-        >{{ LANGUAGE_INITIALS[script.language] }}</span
-      >
-      <div class="heading">
-        <Field.Root :invalid="!nameValid">
-          <Field.Label class="visually-hidden">Nombre del script</Field.Label>
-          <Field.Input
-            v-model="draft.name"
-            class="name-input"
-            :maxlength="SCRIPT_NAME_MAX_CHARS"
-          />
-        </Field.Root>
-        <dl class="meta">
-          <div>
-            <dt class="visually-hidden">Lenguaje</dt>
-            <dd class="badge" :class="`badge--${script.language}`">
-              {{ LANGUAGE_LABELS[script.language] }}
-            </dd>
-          </div>
-          <div>
-            <dt>Versión</dt>
-            <dd>v{{ script.revision }}</dd>
-          </div>
-          <div>
-            <dt>Creado</dt>
-            <dd>{{ formatDateTime(script.createdAt) }}</dd>
-          </div>
-          <div>
-            <dt>Editado</dt>
-            <dd>{{ formatDateTime(script.updatedAt) }}</dd>
-          </div>
-          <div>
-            <dt>Última ejecución</dt>
-            <dd>
-              {{ script.lastRunAt === null ? "Nunca" : formatDateTime(script.lastRunAt) }}
-            </dd>
-          </div>
-        </dl>
-      </div>
-      <div class="header-actions">
-        <ark.button
-          v-if="running"
-          type="button"
-          class="run-button run-button--stop"
-          @click="emit('stop', script.id)"
+    <div class="scroll">
+      <header class="hero" :class="`hero--${script.language}`">
+        <span
+          class="lang-avatar hero-avatar"
+          :class="`lang-avatar--${script.language}`"
+          aria-hidden="true"
+          >{{ LANGUAGE_INITIALS[script.language] }}</span
         >
-          <span class="run-icon"
-            ><Square :size="13" :stroke-width="0" fill="currentColor"
-          /></span>
-          Detener
-        </ark.button>
-        <ark.button
-          v-else
-          type="button"
-          class="run-button"
-          :disabled="!canRun"
-          :title="dirty ? 'Guarda los cambios para ejecutar' : 'Ejecutar el script'"
-          @click="emit('run', script.id)"
-        >
-          <span class="run-icon"
-            ><Play :size="13" :stroke-width="0" fill="currentColor"
-          /></span>
-          Ejecutar
-        </ark.button>
-      </div>
-    </header>
+        <div class="heading">
+          <Field.Root :invalid="!nameValid">
+            <Field.Label class="visually-hidden">Nombre del script</Field.Label>
+            <Field.Input
+              v-model="draft.name"
+              class="name-input"
+              :maxlength="SCRIPT_NAME_MAX_CHARS"
+            />
+          </Field.Root>
+          <dl class="meta">
+            <div>
+              <dt class="visually-hidden">Lenguaje</dt>
+              <dd class="badge" :class="`badge--${script.language}`">
+                {{ LANGUAGE_LABELS[script.language] }}
+              </dd>
+            </div>
+            <div>
+              <dt>Versión</dt>
+              <dd>v{{ script.revision }}</dd>
+            </div>
+            <div>
+              <dt>Creado</dt>
+              <dd>{{ formatDateTime(script.createdAt) }}</dd>
+            </div>
+            <div>
+              <dt>Editado</dt>
+              <dd>{{ formatDateTime(script.updatedAt) }}</dd>
+            </div>
+            <div>
+              <dt>Última ejecución</dt>
+              <dd>
+                {{ script.lastRunAt === null ? "Nunca" : formatDateTime(script.lastRunAt) }}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="header-actions">
+          <ark.button
+            v-if="running"
+            type="button"
+            class="run-button run-button--stop"
+            @click="emit('stop', script.id)"
+          >
+            <span class="run-icon"
+              ><Square :size="13" :stroke-width="0" fill="currentColor"
+            /></span>
+            Detener
+          </ark.button>
+          <ark.button
+            v-else
+            type="button"
+            class="run-button"
+            :disabled="!canRun"
+            :title="dirty ? 'Guarda los cambios para ejecutar' : 'Ejecutar el script'"
+            @click="emit('run', script.id)"
+          >
+            <span class="run-icon"
+              ><Play :size="13" :stroke-width="0" fill="currentColor"
+            /></span>
+            Ejecutar
+          </ark.button>
+        </div>
+      </header>
 
-    <div class="code">
-      <CodeEditor
-        ref="codeEditor"
-        v-model="draft.content"
+      <div class="code">
+        <CodeEditor
+          ref="codeEditor"
+          v-model="draft.content"
+          :language="script.language"
+          :label="`Código ${LANGUAGE_LABELS[script.language]}`"
+        />
+      </div>
+      <p v-if="!contentValid" class="hint hint--error">
+        El script supera {{ SCRIPT_CONTENT_MAX_CHARS }} caracteres.
+      </p>
+
+      <LintPanel
+        v-if="lintReport"
+        ref="lintPanel"
+        :report="lintReport"
         :language="script.language"
-        :label="`Código ${LANGUAGE_LABELS[script.language]}`"
+        @select="goToDiagnostic"
       />
+      <ScriptOutputPanel v-if="run" ref="outputPanel" :run="run" />
     </div>
-    <p v-if="!contentValid" class="hint hint--error">
-      El script supera {{ SCRIPT_CONTENT_MAX_CHARS }} caracteres.
-    </p>
-
-    <LintPanel
-      v-if="lintReport"
-      :report="lintReport"
-      :language="script.language"
-      @select="goToDiagnostic"
-    />
-    <ScriptOutputPanel v-if="run" :run="run" />
 
     <footer class="actions" :class="{ 'actions--dirty': dirty }">
       <Dialog.Root v-model:open="deleteDialogOpen" role="alertdialog">
@@ -295,11 +319,31 @@ function confirmRemove(): void {
 <style scoped>
 .editor {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 14px;
-  min-height: 100%;
+  width: 100%;
+  min-height: 0;
   max-width: 1200px;
   margin: 0 auto;
+}
+
+/* Solo el contenido se desplaza; la barra de acciones queda fija debajo sin tapar nada */
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  margin-inline: -4px -16px;
+  padding: 2px 16px 4px 4px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* Sin esto los paneles con overflow propio (salida) se aplastan en vez de desplazarse */
+.scroll > * {
+  flex-shrink: 0;
 }
 
 /* ---------- Cabecera del script ---------- */
@@ -495,11 +539,12 @@ function confirmRemove(): void {
   border-color: var(--danger);
 }
 
+/* Altura propia: los paneles de lint y salida se añaden debajo sin encoger el editor */
 .code {
   display: flex;
-  flex: 1;
+  flex: none;
   flex-direction: column;
-  min-height: 260px;
+  height: clamp(240px, 40vh, 480px);
   border-radius: 14px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
@@ -509,15 +554,14 @@ function confirmRemove(): void {
   min-height: 0;
 }
 
-/* Barra flotante: se resalta cuando hay cambios sin guardar */
+/* Se resalta cuando hay cambios sin guardar */
 .actions {
-  position: sticky;
-  bottom: 16px;
-  z-index: 1;
   display: flex;
+  flex-shrink: 0;
   gap: 8px;
   align-items: center;
-  margin: 4px 0 16px;
+  margin: 0 0 16px;
+  container-type: inline-size;
   padding: 8px 8px 8px 10px;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -544,6 +588,22 @@ function confirmRemove(): void {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.8rem;
+}
+
+.actions .hint {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Umbral = ancho que necesitan los botones más el aviso; por debajo solo lo leen los lectores de pantalla */
+@container (max-width: 860px) {
+  .actions .hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .hint--error {

@@ -346,6 +346,8 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
 }
 
 .content {
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   padding: 24px 32px 0;
   overflow-y: auto;
@@ -357,6 +359,7 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
   max-width: 520px;
   margin: 72px auto 0;
   color: var(--text-muted);
