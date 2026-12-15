@@ -17,9 +17,10 @@ $diagnostics = @($errors | ForEach-Object {
     })
 
 # PSScriptAnalyzer es opcional; sin errores de sintaxis aporta reglas de estilo y buenas prácticas.
+# Write-Host se excluye: la app lo usa para mostrar color en la salida y el aviso saltaría en cada línea.
 $analyzerAvailable = [bool](Get-Module -ListAvailable -Name PSScriptAnalyzer)
 if ($analyzerAvailable -and $errors.Count -eq 0) {
-    $diagnostics += @(Invoke-ScriptAnalyzer -Path $ScriptPath | ForEach-Object {
+    $diagnostics += @(Invoke-ScriptAnalyzer -Path $ScriptPath -ExcludeRule PSAvoidUsingWriteHost | ForEach-Object {
             $severity = "$($_.Severity)".ToLowerInvariant()
             if ($severity -eq 'parseerror') { $severity = 'error' }
             [pscustomobject]@{
@@ -31,6 +32,8 @@ if ($analyzerAvailable -and $errors.Count -eq 0) {
             }
         })
 }
+
+$diagnostics = @($diagnostics | Sort-Object line, column)
 
 [pscustomobject]@{ analyzerAvailable = $analyzerAvailable; diagnostics = $diagnostics } |
     ConvertTo-Json -Depth 4 -Compress

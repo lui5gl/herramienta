@@ -65,7 +65,7 @@ function onKeydown(event: KeyboardEvent): void {
       @blur="capturing = false"
     >
       <span v-if="capturing" class="hotkey-hint"
-        >Pulsa la combinación… (Esc cancela)</span
+        >Presiona la combinación… (Esc cancela)</span
       >
       <span v-else-if="model" class="hotkey-keys">
         <kbd v-for="key in hotkeyKeys(model)" :key="key">{{ key }}</kbd>

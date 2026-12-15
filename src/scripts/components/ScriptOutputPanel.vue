@@ -204,8 +204,10 @@ watch(
   }
 }
 
+/* Crece con la salida entre un mínimo y un máximo; pasado el máximo se desplaza */
 .terminal {
-  height: 260px;
+  min-height: 96px;
+  max-height: 320px;
   margin: 0;
   padding: 12px 14px;
   overflow: auto;

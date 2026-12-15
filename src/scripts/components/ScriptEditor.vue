@@ -2,22 +2,24 @@
 import { Dialog } from "@ark-ui/vue/dialog";
 import { ark } from "@ark-ui/vue/factory";
 import { Field } from "@ark-ui/vue/field";
+import { Menu } from "@ark-ui/vue/menu";
 import {
+  Ellipsis,
+  History,
   ListChecks,
   LoaderCircle,
+  Pencil,
   Play,
   Save,
+  Share2,
   Square,
   Trash2,
-  Undo2,
 } from "@lucide/vue";
 import { computed, nextTick, ref, toRaw, useTemplateRef, watch } from "vue";
 import ShareDialog from "../../shared/components/ShareDialog.vue";
-import { formatDateTime } from "../../shared/format";
 import {
   ICON_SIZE,
   ICON_STROKE,
-  LANGUAGE_INITIALS,
   LANGUAGE_LABELS,
   SCRIPT_CONTENT_MAX_CHARS,
   SCRIPT_NAME_MAX_CHARS,
@@ -29,16 +31,20 @@ import {
   type Script,
   type ScriptLanguage,
   type ScriptRun,
+  type ScriptRunRecord,
   type ScriptVersion,
 } from "../types/script";
 import CodeEditor from "./CodeEditor.vue";
 import HistoryDialog from "./HistoryDialog.vue";
+import LanguageIcon from "./LanguageIcon.vue";
 import LintPanel from "./LintPanel.vue";
 import ScriptOutputPanel from "./ScriptOutputPanel.vue";
+import ScriptRunLog from "./ScriptRunLog.vue";
 
 const props = defineProps<{
   script: Script;
   run: ScriptRun | null;
+  runRecords: ScriptRunRecord[];
   lint: (language: ScriptLanguage, content: string) => Promise<LintReport | null>;
   loadHistory: (id: number) => Promise<ScriptVersion[]>;
   loadShareCode: (id: number) => Promise<string>;
@@ -52,18 +58,23 @@ const emit = defineEmits<{
 }>();
 
 const draft = ref<Script>(structuredClone(toRaw(props.script)));
+/** El código solo se muestra al editar; un script vacío abre directo en edición. */
+const editing = ref(props.script.content.trim() === "");
 const deleteDialogOpen = ref(false);
+const historyOpen = ref(false);
+const shareOpen = ref(false);
 const linting = ref(false);
 const lintResult = ref<{ content: string; report: LintReport } | null>(null);
 const codeEditor = useTemplateRef<InstanceType<typeof CodeEditor>>("codeEditor");
 const lintPanel = useTemplateRef<InstanceType<typeof LintPanel>>("lintPanel");
 const outputPanel = useTemplateRef<InstanceType<typeof ScriptOutputPanel>>("outputPanel");
 
-// Solo un cambio guardado (nueva revisión) reinicia el borrador; anotar una ejecución no lo toca.
+// Solo un cambio guardado (nueva revisión) reinicia el borrador y cierra la edición; anotar una ejecución no lo toca.
 watch(
   () => props.script.revision,
   () => {
     draft.value = structuredClone(toRaw(props.script));
+    editing.value = false;
   },
 );
 
@@ -99,9 +110,8 @@ const contentValid = computed(
 const canSave = computed(
   () => dirty.value && nameValid.value && contentValid.value,
 );
-const canRun = computed(
-  () => !dirty.value && props.script.content.trim() !== "",
-);
+// Se ejecuta lo guardado, nunca el borrador.
+const canRun = computed(() => props.script.content.trim() !== "");
 // Una revisión deja de valer en cuanto cambia el código.
 const lintReport = computed(() =>
   lintResult.value?.content === draft.value.content
@@ -127,13 +137,32 @@ function goToDiagnostic(diagnostic: LintDiagnostic): void {
   codeEditor.value?.goTo(diagnostic.line, diagnostic.column);
 }
 
-function discard(): void {
+function startEdit(): void {
   draft.value = structuredClone(toRaw(props.script));
+  editing.value = true;
 }
 
+function closeEdit(): void {
+  draft.value = structuredClone(toRaw(props.script));
+  lintResult.value = null;
+  editing.value = false;
+}
+
+// La versión restaurada queda como borrador: se confirma guardando.
 function restoreVersion(version: ScriptVersion): void {
   draft.value.name = version.name;
   draft.value.content = version.content;
+  editing.value = true;
+}
+
+function onMenuSelect(details: { value: string }): void {
+  if (details.value === "history") {
+    historyOpen.value = true;
+  } else if (details.value === "share") {
+    shareOpen.value = true;
+  } else if (details.value === "delete") {
+    deleteDialogOpen.value = true;
+  }
 }
 
 function confirmRemove(): void {
@@ -145,105 +174,129 @@ function confirmRemove(): void {
 <template>
   <form class="editor" @submit.prevent="canSave && emit('save', draft)">
     <div class="scroll">
-      <header class="hero" :class="`hero--${script.language}`">
-        <span
-          class="lang-avatar hero-avatar"
-          :class="`lang-avatar--${script.language}`"
-          aria-hidden="true"
-          >{{ LANGUAGE_INITIALS[script.language] }}</span
-        >
-        <div class="heading">
-          <Field.Root :invalid="!nameValid">
-            <Field.Label class="visually-hidden">Nombre del script</Field.Label>
-            <Field.Input
-              v-model="draft.name"
-              class="name-input"
-              :maxlength="SCRIPT_NAME_MAX_CHARS"
-            />
-          </Field.Root>
-          <dl class="meta">
-            <div>
-              <dt class="visually-hidden">Lenguaje</dt>
-              <dd class="badge" :class="`badge--${script.language}`">
-                {{ LANGUAGE_LABELS[script.language] }}
-              </dd>
-            </div>
-            <div>
-              <dt>Versión</dt>
-              <dd>v{{ script.revision }}</dd>
-            </div>
-            <div>
-              <dt>Creado</dt>
-              <dd>{{ formatDateTime(script.createdAt) }}</dd>
-            </div>
-            <div>
-              <dt>Editado</dt>
-              <dd>{{ formatDateTime(script.updatedAt) }}</dd>
-            </div>
-            <div>
-              <dt>Última ejecución</dt>
-              <dd>
-                {{ script.lastRunAt === null ? "Nunca" : formatDateTime(script.lastRunAt) }}
-              </dd>
-            </div>
-          </dl>
-        </div>
-        <div class="header-actions">
-          <ark.button
-            v-if="running"
-            type="button"
-            class="run-button run-button--stop"
-            @click="emit('stop', script.id)"
-          >
-            <span class="run-icon"
-              ><Square :size="13" :stroke-width="0" fill="currentColor"
-            /></span>
-            Detener
-          </ark.button>
-          <ark.button
-            v-else
-            type="button"
-            class="run-button"
-            :disabled="!canRun"
-            :title="dirty ? 'Guarda los cambios para ejecutar' : 'Ejecutar el script'"
-            @click="emit('run', script.id)"
-          >
-            <span class="run-icon"
-              ><Play :size="13" :stroke-width="0" fill="currentColor"
-            /></span>
-            Ejecutar
-          </ark.button>
-        </div>
-      </header>
-
-      <div class="code">
-        <CodeEditor
-          ref="codeEditor"
-          v-model="draft.content"
-          :language="script.language"
-          :label="`Código ${LANGUAGE_LABELS[script.language]}`"
+    <header class="toolbar">
+      <LanguageIcon class="toolbar-icon" :language="script.language" />
+      <Field.Root v-if="editing" :invalid="!nameValid" class="name-field">
+        <Field.Label class="visually-hidden">Nombre del script</Field.Label>
+        <Field.Input
+          v-model="draft.name"
+          class="name-input"
+          :maxlength="SCRIPT_NAME_MAX_CHARS"
         />
-      </div>
-      <p v-if="!contentValid" class="hint hint--error">
-        El script supera {{ SCRIPT_CONTENT_MAX_CHARS }} caracteres.
-      </p>
+      </Field.Root>
+      <h2 v-else class="name">{{ script.name }}</h2>
+      <span v-if="editing && dirty" class="dirty-tag">Sin guardar</span>
+      <span class="spacer" />
+      <template v-if="editing">
+        <ark.button type="button" class="ghost-button" @click="closeEdit">
+          {{ dirty ? "Descartar" : "Cerrar" }}
+        </ark.button>
+        <ark.button
+          type="button"
+          class="secondary-button"
+          :disabled="linting || draft.content.trim() === '' || !contentValid"
+          @click="runLint"
+        >
+          <LoaderCircle
+            v-if="linting"
+            class="spin"
+            :size="ICON_SIZE"
+            :stroke-width="ICON_STROKE"
+          />
+          <ListChecks v-else :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+          Lint
+        </ark.button>
+        <ark.button type="submit" class="primary-button" :disabled="!canSave">
+          <Save :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+          Guardar
+        </ark.button>
+      </template>
+      <ark.button
+        v-if="running"
+        type="button"
+        class="run-button run-button--stop"
+        @click="emit('stop', script.id)"
+      >
+        <Square :size="ICON_SIZE" :stroke-width="0" fill="currentColor" />
+        Detener
+      </ark.button>
+      <template v-else-if="!editing">
+        <ark.button type="button" class="secondary-button" @click="startEdit">
+          <Pencil :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+          Editar
+        </ark.button>
+        <ark.button
+          type="button"
+          class="run-button"
+          :disabled="!canRun"
+          :title="canRun ? 'Ejecutar el script' : 'El script está vacío: edítalo primero'"
+          @click="emit('run', script.id)"
+        >
+          <Play :size="ICON_SIZE" :stroke-width="0" fill="currentColor" />
+          Ejecutar
+        </ark.button>
+      </template>
+      <Menu.Root @select="onMenuSelect">
+          <Menu.Trigger class="icon-button" aria-label="Más acciones" title="Más acciones">
+            <Ellipsis :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+          </Menu.Trigger>
+          <Teleport to="body">
+            <Menu.Positioner>
+              <Menu.Content class="popover popover--menu">
+                <Menu.Item value="history" class="popover-item popover-item--action">
+                  <History :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+                  Historial de versiones
+                </Menu.Item>
+                <Menu.Item
+                  value="share"
+                  class="popover-item popover-item--action"
+                  :disabled="dirty"
+                >
+                  <Share2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+                  Compartir
+                </Menu.Item>
+                <Menu.Separator class="popover-separator" />
+                <Menu.Item
+                  value="delete"
+                  class="popover-item popover-item--action popover-item--danger"
+                  :disabled="running"
+                >
+                  <Trash2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+                  Eliminar
+                </Menu.Item>
+              </Menu.Content>
+            </Menu.Positioner>
+          </Teleport>
+        </Menu.Root>
+    </header>
 
-      <LintPanel
-        v-if="lintReport"
-        ref="lintPanel"
-        :report="lintReport"
-        :language="script.language"
-        @select="goToDiagnostic"
-      />
-      <ScriptOutputPanel v-if="run" ref="outputPanel" :run="run" />
+      <template v-if="editing">
+        <div class="code">
+          <CodeEditor
+            ref="codeEditor"
+            v-model="draft.content"
+            :language="script.language"
+            :label="`Código ${LANGUAGE_LABELS[script.language]}`"
+          />
+        </div>
+        <p v-if="!contentValid" class="hint hint--error">
+          El script supera {{ SCRIPT_CONTENT_MAX_CHARS }} caracteres.
+        </p>
+        <LintPanel
+          v-if="lintReport"
+          ref="lintPanel"
+          :report="lintReport"
+          :language="script.language"
+          @select="goToDiagnostic"
+        />
+      </template>
+      <template v-else>
+        <ScriptOutputPanel v-if="run" ref="outputPanel" :run="run" />
+        <ScriptRunLog :records="runRecords" />
+      </template>
     </div>
 
-    <footer class="actions" :class="{ 'actions--dirty': dirty }">
-      <Dialog.Root v-model:open="deleteDialogOpen" role="alertdialog">
-        <Dialog.Trigger type="button" class="danger-button" :disabled="running">
-          <Trash2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-          Eliminar
-        </Dialog.Trigger>
+    <Dialog.Root v-model:open="deleteDialogOpen" role="alertdialog" lazy-mount unmount-on-exit>
         <Teleport to="body">
           <Dialog.Backdrop class="dialog-backdrop" />
           <Dialog.Positioner class="dialog-positioner">
@@ -252,7 +305,8 @@ function confirmRemove(): void {
                 >¿Eliminar «{{ script.name }}»?</Dialog.Title
               >
               <Dialog.Description class="dialog-desc">
-                Se borrará el código guardado. Esta acción no se puede deshacer.
+                Se borrarán el código, el historial de versiones y las ejecuciones.
+                Esta acción no se puede deshacer.
               </Dialog.Description>
               <div class="dialog-actions">
                 <Dialog.CloseTrigger type="button" class="ghost-button"
@@ -271,48 +325,18 @@ function confirmRemove(): void {
             </Dialog.Content>
           </Dialog.Positioner>
         </Teleport>
-      </Dialog.Root>
-      <HistoryDialog
-        :language="script.language"
-        :load="() => loadHistory(script.id)"
-        @restore="restoreVersion"
-      />
-      <ShareDialog
-        subject="el script"
-        :load="() => loadShareCode(script.id)"
-        :disabled="dirty"
-      />
-      <span class="spacer" />
-      <span v-if="dirty" class="hint">Guarda para ejecutar los cambios</span>
-      <ark.button
-        type="button"
-        class="ghost-button"
-        :disabled="!dirty"
-        @click="discard"
-      >
-        <Undo2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-        Descartar
-      </ark.button>
-      <ark.button
-        type="button"
-        class="secondary-button"
-        :disabled="linting || draft.content.trim() === '' || !contentValid"
-        @click="runLint"
-      >
-        <LoaderCircle
-          v-if="linting"
-          class="spin"
-          :size="ICON_SIZE"
-          :stroke-width="ICON_STROKE"
-        />
-        <ListChecks v-else :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-        Lint
-      </ark.button>
-      <ark.button type="submit" class="primary-button" :disabled="!canSave">
-        <Save :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-        Guardar
-      </ark.button>
-    </footer>
+    </Dialog.Root>
+    <HistoryDialog
+      v-model:open="historyOpen"
+      :language="script.language"
+      :load="() => loadHistory(script.id)"
+      @restore="restoreVersion"
+    />
+    <ShareDialog
+      v-model:open="shareOpen"
+      subject="el script"
+      :load="() => loadShareCode(script.id)"
+    />
   </form>
 </template>
 
@@ -321,7 +345,7 @@ function confirmRemove(): void {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   width: 100%;
   min-height: 0;
   max-width: 1200px;
@@ -333,10 +357,10 @@ function confirmRemove(): void {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-height: 0;
   margin-inline: -4px -16px;
-  padding: 2px 16px 4px 4px;
+  padding: 2px 16px 14px 4px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -348,49 +372,67 @@ function confirmRemove(): void {
 
 /* ---------- Cabecera del script ---------- */
 
-.hero {
-  --lang-a: #2b6cb0;
-  --lang-b: #06b6d4;
+/* Dentro del scroll para compartir borde con el contenido; queda fija arriba al desplazarse */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
-  gap: 16px;
+  flex-shrink: 0;
+  gap: 6px;
   align-items: center;
-  padding: 18px 20px;
+  padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 16px;
-  background:
-    radial-gradient(420px 180px at 0% 0%, color-mix(in srgb, var(--lang-a) 16%, transparent), transparent 70%),
-    radial-gradient(420px 200px at 100% 100%, color-mix(in srgb, var(--lang-b) 12%, transparent), transparent 70%),
-    var(--surface);
+  border-radius: 10px;
+  background: var(--surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
-.hero--python {
-  --lang-a: #3776ab;
-  --lang-b: #f2c12e;
+.toolbar-icon {
+  --size: 32px;
+  margin-right: 4px;
 }
 
-.hero-avatar {
-  width: 52px;
-  height: 52px;
-  border-radius: 15px;
-  font-size: 1.05rem;
+.name {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Compensa borde y relleno del input para que el texto no se mueva al editar */
+.name-field {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: -7px;
+}
+
+.dirty-tag {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 600;
 }
 
 .run-button {
   display: inline-flex;
   flex-shrink: 0;
-  gap: 10px;
+  gap: 5px;
   align-items: center;
-  height: 42px;
-  margin-left: 4px;
-  padding: 0 18px 0 6px;
+  height: 28px;
+  padding: 0 12px;
   border: none;
-  border-radius: 999px;
+  border-radius: 8px;
   background: linear-gradient(135deg, #16a34a, #0d9488);
   color: #fff;
   font: inherit;
   font-weight: 650;
-  box-shadow: 0 8px 22px color-mix(in srgb, #16a34a 38%, transparent);
   cursor: pointer;
   transition:
     transform 0.15s ease,
@@ -399,8 +441,7 @@ function confirmRemove(): void {
 }
 
 .run-button:hover:not(:disabled) {
-  box-shadow: 0 12px 28px color-mix(in srgb, #16a34a 48%, transparent);
-  transform: translateY(-1px);
+  filter: brightness(1.08);
 }
 
 .run-button:active:not(:disabled) {
@@ -408,121 +449,27 @@ function confirmRemove(): void {
 }
 
 .run-button:disabled {
-  box-shadow: none;
   filter: grayscale(0.8);
 }
 
 .run-button--stop {
   background: linear-gradient(135deg, #f43f5e, #e11d48);
-  box-shadow: 0 8px 22px color-mix(in srgb, #e11d48 38%, transparent);
 }
 
-.run-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.run-button--stop .run-icon {
-  animation: ring 1.4s ease-out infinite;
-}
-
-@keyframes ring {
-  0% {
-    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.5);
-  }
-  100% {
-    box-shadow: 0 0 0 10px transparent;
-  }
-}
-
-.heading {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.header-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 6px;
-  align-items: center;
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.76rem;
-}
-
-.meta > div {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-  white-space: nowrap;
-}
-
-.meta > div:has(.badge) {
-  padding: 0;
-  border: none;
-  background: none;
-}
-
-.meta dd {
-  margin: 0;
-  color: var(--text);
-}
-
-.meta dt::after {
-  content: ":";
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-weight: 600;
-}
-
-.badge--powershell {
-  background: color-mix(in srgb, #2b6cb0 18%, transparent);
-  color: #2b6cb0;
-}
-
-.badge--python {
-  background: color-mix(in srgb, #c19c00 20%, transparent);
-  color: #a07f00;
-}
-
+/* Se ajusta al texto para que la etiqueta "Sin guardar" quede junto al nombre */
 .name-input {
   box-sizing: border-box;
-  width: 100%;
-  margin-left: -8px;
-  padding: 2px 8px;
+  field-sizing: content;
+  min-width: 140px;
+  max-width: 100%;
+  padding: 2px 6px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 1.4rem;
+  font-size: 1rem;
   font-weight: 650;
-  letter-spacing: -0.02em;
 }
 
 .name-input:hover {
@@ -539,45 +486,20 @@ function confirmRemove(): void {
   border-color: var(--danger);
 }
 
-/* Altura propia: los paneles de lint y salida se añaden debajo sin encoger el editor */
+/* Altura mínima propia y crece hasta llenar el espacio libre; los paneles de lint y salida se añaden debajo sin encogerlo */
 .code {
   display: flex;
-  flex: none;
+  flex: 1 0 clamp(240px, 40vh, 480px);
   flex-direction: column;
-  height: clamp(240px, 40vh, 480px);
-  border-radius: 14px;
+  /* Sin esto el alto m\u00ednimo ser\u00eda el del c\u00f3digo entero y desbordar\u00eda el \u00e1rea visible */
+  min-height: 0;
+  border-radius: 10px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .code > * {
   flex: 1;
   min-height: 0;
-}
-
-/* Se resalta cuando hay cambios sin guardar */
-.actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 8px;
-  align-items: center;
-  margin: 0 0 16px;
-  container-type: inline-size;
-  padding: 8px 8px 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: blur(16px) saturate(160%);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.actions--dirty {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.12),
-    0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .spacer {
@@ -588,22 +510,6 @@ function confirmRemove(): void {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.8rem;
-}
-
-.actions .hint {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-/* Umbral = ancho que necesitan los botones más el aviso; por debajo solo lo leen los lectores de pantalla */
-@container (max-width: 860px) {
-  .actions .hint {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 
 .hint--error {

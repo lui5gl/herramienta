@@ -82,6 +82,20 @@ pub struct ScriptVersion {
     pub saved_at: u64,
 }
 
+/// Una ejecución terminada; `started_at` en milisegundos desde la época Unix.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptRunRecord {
+    pub started_at: u64,
+    pub duration_ms: u64,
+    /// `None` si Windows no informó código de salida.
+    pub exit_code: Option<i32>,
+    /// Terminada por el usuario.
+    pub killed: bool,
+    /// Revisión del script que se ejecutó.
+    pub revision: u32,
+}
+
 /// Contenido de un código compartido: sin id local ni fechas del autor.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

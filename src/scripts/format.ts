@@ -1,3 +1,5 @@
+import { RunOutcome } from "./types/script";
+
 /** Fragmento de una línea con el color ANSI vigente (código SGR de primer plano 30–37/90–97). */
 export interface AnsiSegment {
   text: string;
@@ -6,6 +8,14 @@ export interface AnsiSegment {
 }
 
 /** Paleta Campbell de la consola de Windows, indexada por código SGR de primer plano. */
+/** Una ejecución es correcta solo con código 0; sin código de salida se trata como fallo. */
+export function runOutcome(run: { exitCode: number | null; killed: boolean }): RunOutcome {
+  if (run.killed) {
+    return RunOutcome.Stopped;
+  }
+  return run.exitCode === 0 ? RunOutcome.Success : RunOutcome.Failed;
+}
+
 export const ANSI_COLORS: Record<number, string> = {
   30: "#0c0c0c",
   31: "#c50f1f",

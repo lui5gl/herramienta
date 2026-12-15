@@ -48,6 +48,8 @@ const theme = EditorView.theme({
     height: "100%",
     border: "1px solid var(--border)",
     borderRadius: "14px",
+    // Recorta gutter, línea activa y barras de desplazamiento a las esquinas redondeadas
+    overflow: "hidden",
     backgroundColor: "var(--field)",
     color: "var(--text)",
     fontSize: "0.85rem",
@@ -58,7 +60,6 @@ const theme = EditorView.theme({
     lineHeight: "1.5",
   },
   ".cm-gutters": {
-    borderRadius: "14px 0 0 14px",
     border: "none",
     backgroundColor: "var(--field)",
     color: "var(--text-muted)",

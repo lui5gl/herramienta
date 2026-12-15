@@ -261,7 +261,7 @@ function setWheel(direction: WheelDirection, notches: number): void {
 
     <OptionSelect
       v-if="hasButton(step)"
-      label="Botón del ratón"
+      label="Botón del mouse"
       :options="MOUSE_BUTTON_OPTIONS"
       :model-value="step.button"
       @update:model-value="setButton"

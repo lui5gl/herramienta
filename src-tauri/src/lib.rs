@@ -52,6 +52,7 @@ pub fn run() {
             scripts::commands::stop_script,
             scripts::commands::lint_script,
             scripts::commands::list_script_history,
+            scripts::commands::list_script_runs,
             scripts::commands::export_script,
             scripts::commands::preview_script_import,
             scripts::commands::import_script

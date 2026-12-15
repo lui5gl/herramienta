@@ -2,8 +2,8 @@
 import { Dialog } from "@ark-ui/vue/dialog";
 import { ark } from "@ark-ui/vue/factory";
 import { Listbox, createListCollection } from "@ark-ui/vue/listbox";
-import { History, RotateCcw } from "@lucide/vue";
-import { computed, ref } from "vue";
+import { RotateCcw } from "@lucide/vue";
+import { computed, ref, watch } from "vue";
 import { formatDateTime } from "../../shared/format";
 import { ICON_SIZE, ICON_STROKE } from "../constants";
 import type { ScriptLanguage, ScriptVersion } from "../types/script";
@@ -16,7 +16,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ restore: [version: ScriptVersion] }>();
 
-const open = ref(false);
+/** El diálogo no trae disparador: lo abre quien lo usa (p. ej. un menú). */
+const open = defineModel<boolean>("open", { default: false });
 const loading = ref(false);
 const versions = ref<ScriptVersion[]>([]);
 const selectedRevision = ref<number | null>(null);
@@ -32,8 +33,8 @@ const selected = computed(
   () => versions.value.find((v) => v.revision === selectedRevision.value) ?? null,
 );
 
-async function onOpenChange(details: { open: boolean }): Promise<void> {
-  if (!details.open) {
+watch(open, async (isOpen) => {
+  if (!isOpen) {
     return;
   }
   loading.value = true;
@@ -43,7 +44,7 @@ async function onOpenChange(details: { open: boolean }): Promise<void> {
   } finally {
     loading.value = false;
   }
-}
+});
 
 function onValueChange(details: { value: string[] }): void {
   const version = versions.value.find((v) => String(v.revision) === details.value[0]);
@@ -61,11 +62,7 @@ function restore(): void {
 </script>
 
 <template>
-  <Dialog.Root v-model:open="open" @open-change="onOpenChange">
-    <Dialog.Trigger type="button" class="secondary-button">
-      <History :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-      Historial
-    </Dialog.Trigger>
+  <Dialog.Root v-model:open="open" lazy-mount unmount-on-exit>
     <Teleport to="body">
       <Dialog.Backdrop class="dialog-backdrop" />
       <Dialog.Positioner class="dialog-positioner">

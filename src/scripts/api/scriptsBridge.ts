@@ -8,6 +8,7 @@ import type {
   ScriptImportPreview,
   ScriptLanguage,
   ScriptOutput,
+  ScriptRunRecord,
   ScriptVersion,
 } from "../types/script";
 
@@ -36,6 +37,11 @@ export function saveScript(id: number, name: string, content: string): Promise<S
 /** Versiones anteriores, de la más reciente a la más antigua. */
 export function listScriptHistory(id: number): Promise<ScriptVersion[]> {
   return invoke<ScriptVersion[]>("list_script_history", { id });
+}
+
+/** Ejecuciones terminadas, de la más reciente a la más antigua. */
+export function listScriptRuns(id: number): Promise<ScriptRunRecord[]> {
+  return invoke<ScriptRunRecord[]>("list_script_runs", { id });
 }
 
 export function exportScript(id: number): Promise<string> {

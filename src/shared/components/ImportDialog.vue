@@ -2,8 +2,7 @@
 import { Dialog } from "@ark-ui/vue/dialog";
 import { ark } from "@ark-ui/vue/factory";
 import { Field } from "@ark-ui/vue/field";
-import { Download } from "@lucide/vue";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { ImportStatus, type ImportPreviewView } from "../types/share";
 
 const props = defineProps<{
@@ -15,8 +14,8 @@ const props = defineProps<{
   keepsHistory?: boolean;
 }>();
 
-const ICON_SIZE = 16;
-const ICON_STROKE = 2;
+/** El diálogo no trae disparador: lo abre quien lo usa (p. ej. un menú). */
+const open = defineModel<boolean>("open", { default: false });
 
 const ACTION_LABELS: Record<ImportStatus, string> = {
   [ImportStatus.New]: "Importar",
@@ -25,7 +24,6 @@ const ACTION_LABELS: Record<ImportStatus, string> = {
   [ImportStatus.Diverged]: "Sobrescribir",
 };
 
-const open = ref(false);
 const code = ref("");
 const result = ref<ImportPreviewView | null>(null);
 const error = ref<string | null>(null);
@@ -84,21 +82,17 @@ async function confirm(): Promise<void> {
   }
 }
 
-function onOpenChange(details: { open: boolean }): void {
-  if (details.open) {
+watch(open, (isOpen) => {
+  if (isOpen) {
     code.value = "";
     result.value = null;
     error.value = null;
   }
-}
+});
 </script>
 
 <template>
-  <Dialog.Root v-model:open="open" @open-change="onOpenChange">
-    <Dialog.Trigger type="button" class="secondary-button">
-      <Download :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-      Importar
-    </Dialog.Trigger>
+  <Dialog.Root v-model:open="open" lazy-mount unmount-on-exit>
     <Teleport to="body">
       <Dialog.Backdrop class="dialog-backdrop" />
       <Dialog.Positioner class="dialog-positioner">

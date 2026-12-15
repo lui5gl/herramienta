@@ -2,7 +2,7 @@
 import { ark } from "@ark-ui/vue/factory";
 import { createToaster } from "@ark-ui/vue/toast";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronRight, Globe, Minus, PenLine, SquareTerminal, Workflow, Wrench } from "@lucide/vue";
+import { ChevronRight, FileCode, Globe, Minus, PenLine, Workflow, Wrench } from "@lucide/vue";
 import { onBeforeUnmount, onMounted, ref, type Component } from "vue";
 import { STOP_SHORTCUT_KEYS, openMacros } from "../../macros";
 import { PASSTHROUGH_SHORTCUT_KEYS, openPen } from "../../pen";
@@ -41,7 +41,7 @@ const tools: Tool[] = [
   {
     id: "macros",
     name: "Macros",
-    description: "Graba y repite acciones de teclado y ratón",
+    description: "Graba y repite acciones de teclado y mouse",
     icon: Workflow,
     shortcut: { label: "Detener", keys: STOP_SHORTCUT_KEYS },
     open: openMacros,
@@ -50,7 +50,7 @@ const tools: Tool[] = [
     id: "scripts",
     name: "Scripts",
     description: "Guarda y ejecuta scripts de PowerShell y Python",
-    icon: SquareTerminal,
+    icon: FileCode,
     shortcut: null,
     open: openScripts,
   },

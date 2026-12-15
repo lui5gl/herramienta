@@ -4,6 +4,7 @@ mod history;
 mod job;
 mod model;
 mod runner;
+mod runs;
 mod store;
 
 use std::collections::HashMap;
@@ -13,6 +14,7 @@ use tauri::{AppHandle, Manager};
 
 use job::Job;
 use runner::Runner;
+use runs::ScriptRunLog;
 use store::ScriptStore;
 
 // Deben coincidir con src/scripts/api/scriptsBridge.ts
@@ -32,6 +34,7 @@ struct RunningScript {
 pub struct ScriptsState {
     store: Mutex<ScriptStore>,
     running: Mutex<HashMap<u64, RunningScript>>,
+    runs: ScriptRunLog,
     runner: Runner,
 }
 
@@ -49,9 +52,11 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
         .app_cache_dir()
         .map_err(|e| format!("No se encontró el directorio de caché: {e}"))?
         .join(RUNNER_SUBDIR);
+    let runs = ScriptRunLog::new(&dir);
     app.manage(ScriptsState {
         store: Mutex::new(ScriptStore::load(dir)?),
         running: Mutex::new(HashMap::new()),
+        runs,
         runner: Runner::install(runner_dir)?,
     });
     Ok(())

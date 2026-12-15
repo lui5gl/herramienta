@@ -40,18 +40,18 @@ export const MOUSE_BUTTON_LABELS: Record<MouseButton, string> = {
 
 export const STEP_TYPE_LABELS: Record<StepType, string> = {
   [StepType.Wait]: "Esperar",
-  [StepType.KeyDown]: "Pulsar tecla",
+  [StepType.KeyDown]: "Presionar tecla",
   [StepType.KeyUp]: "Soltar tecla",
-  [StepType.MouseMove]: "Mover ratón",
-  [StepType.MouseDown]: "Pulsar botón",
+  [StepType.MouseMove]: "Mover mouse",
+  [StepType.MouseDown]: "Presionar botón",
   [StepType.MouseUp]: "Soltar botón",
   [StepType.Wheel]: "Rueda",
   [StepType.Text]: "Escribir texto",
-  [StepType.KeyCombo]: "Pulsar teclas",
+  [StepType.KeyCombo]: "Presionar teclas",
   [StepType.Click]: "Clic",
 };
 
-export const ICON_SIZE = 16;
+export const ICON_SIZE = 14;
 export const ICON_STROKE = 2;
 
 /** Degradados para identificar cada macro de un vistazo (avatar y cabecera). */

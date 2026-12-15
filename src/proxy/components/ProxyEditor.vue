@@ -228,6 +228,9 @@ function confirmRemove(): void {
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  /* Holgura = contorno de foco (2px + 2px de offset): el overflow lo recortaría */
+  margin: -4px;
+  padding: 4px;
   overflow-y: auto;
 }
 

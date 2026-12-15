@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ark } from "@ark-ui/vue/factory";
 import { createToaster } from "@ark-ui/vue/toast";
-import { Circle, MousePointerClick, Plus, Square, Workflow } from "@lucide/vue";
+import { Circle, Download, MousePointerClick, Plus, Square, Workflow } from "@lucide/vue";
 import { computed, ref } from "vue";
 import ErrorToaster from "../../shared/components/ErrorToaster.vue";
 import ImportDialog from "../../shared/components/ImportDialog.vue";
@@ -51,6 +51,7 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
   };
 }
 
+const importOpen = ref(false);
 const recordMouseMoves = ref(true);
 const recording = computed(() => status.value.state === MacroActivity.Recording);
 const playingName = computed(
@@ -64,10 +65,7 @@ const playingName = computed(
       <span class="logo"
         ><Workflow :size="ICON_SIZE" :stroke-width="ICON_STROKE"
       /></span>
-      <div class="title">
-        <h1>Macros</h1>
-        <p>Graba y repite acciones de teclado y ratón</p>
-      </div>
+      <h1 class="title">Macros</h1>
       <span class="spacer" />
       <div class="status" :class="`status--${status.state}`" role="status">
         <span class="status-dot" />
@@ -91,7 +89,7 @@ const playingName = computed(
       </div>
       <div class="record-group">
         <CheckboxField v-model="recordMouseMoves" :disabled="busy"
-          >Movimientos del ratón</CheckboxField
+          >Movimientos del mouse</CheckboxField
         >
         <ark.button
           type="button"
@@ -119,7 +117,12 @@ const playingName = computed(
             <Plus :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
             Nueva
           </ark.button>
+          <ark.button type="button" class="secondary-button" @click="importOpen = true">
+            <Download :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+            Importar
+          </ark.button>
           <ImportDialog
+            v-model:open="importOpen"
             subject="una macro"
             :preview="previewForDialog"
             :apply="importCode"
@@ -209,10 +212,10 @@ const playingName = computed(
   position: relative;
   z-index: 2;
   display: flex;
-  gap: 14px;
+  gap: 10px;
   align-items: center;
-  min-height: 64px;
-  padding: 0 20px;
+  min-height: 48px;
+  padding: 0 14px 0 10px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface) 78%, transparent);
   backdrop-filter: blur(16px) saturate(160%);
@@ -222,10 +225,10 @@ const playingName = computed(
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 11px;
+  border-radius: 8px;
   background: linear-gradient(135deg, #4c8cff, #8b5cf6);
   color: #fff;
   box-shadow:
@@ -235,22 +238,10 @@ const playingName = computed(
 
 .title {
   min-width: 0;
-}
-
-.title h1 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 650;
   letter-spacing: -0.015em;
-}
-
-.title p {
-  margin: 1px 0 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .spacer {
@@ -265,7 +256,7 @@ const playingName = computed(
   flex-shrink: 0;
   gap: 6px;
   align-items: center;
-  height: 30px;
+  height: 26px;
   padding: 0 6px 0 10px;
   border: 1px solid var(--border);
   border-radius: 999px;
