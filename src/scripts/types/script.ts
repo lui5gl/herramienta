@@ -28,6 +28,25 @@ export interface ScriptVersion {
   savedAt: number;
 }
 
+/** Ejecución terminada, tal como la guarda la bitácora. */
+export interface ScriptRunRecord {
+  /** Milisegundos Unix. */
+  startedAt: number;
+  durationMs: number;
+  /** `null` si Windows no informó código de salida. */
+  exitCode: number | null;
+  /** Terminada por el usuario. */
+  killed: boolean;
+  /** Revisión del script que se ejecutó. */
+  revision: number;
+}
+
+export enum RunOutcome {
+  Success = "success",
+  Failed = "failed",
+  Stopped = "stopped",
+}
+
 export interface RunningInfo {
   scriptId: number;
   startedAt: number;

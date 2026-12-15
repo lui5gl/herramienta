@@ -13,7 +13,7 @@
   --danger: #c42b1c;
   --danger-fill: #c42b1c;
   font-family: "Geist Variable", "Segoe UI", sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text);
   background: var(--background);
   -webkit-font-smoothing: antialiased;
@@ -90,10 +90,10 @@ button:disabled {
   gap: 2px;
   min-width: var(--reference-width);
   max-height: min(var(--available-height, 320px), 320px);
-  padding: 5px;
+  padding: 4px;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   backdrop-filter: blur(20px) saturate(160%);
   color: var(--text);
@@ -126,8 +126,8 @@ button:disabled {
   gap: 8px;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
-  border-radius: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
   cursor: pointer;
 }
 
@@ -137,6 +137,30 @@ button:disabled {
 
 .popover-item[data-state="checked"] {
   color: var(--accent);
+}
+
+/* Elemento de menú de acciones: icono + texto, alineados a la izquierda */
+.popover-item--action {
+  justify-content: flex-start;
+}
+
+.popover-item--danger {
+  color: var(--danger);
+}
+
+.popover-item[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.popover--menu {
+  min-width: 180px;
+}
+
+.popover-separator {
+  height: 1px;
+  margin: 3px 2px;
+  background: var(--border);
 }
 
 .popover-empty {
@@ -150,11 +174,11 @@ button:disabled {
 .primary-button,
 .danger-button {
   display: inline-flex;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 8px;
   color: inherit;
   font: inherit;
   cursor: pointer;
@@ -170,8 +194,8 @@ button:disabled {
 }
 
 .icon-button {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   background: transparent;
   color: var(--text-muted);
@@ -182,8 +206,8 @@ button:disabled {
 .primary-button,
 .danger-button {
   box-sizing: border-box;
-  min-height: 34px;
-  padding: 0 12px;
+  min-height: 28px;
+  padding: 0 10px;
   white-space: nowrap;
 }
 
@@ -276,10 +300,10 @@ button:disabled {
 }
 
 .dialog {
-  width: min(420px, calc(100vw - 48px));
-  padding: 22px 24px;
+  width: min(380px, calc(100vw - 48px));
+  padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 14px;
   background: var(--surface);
   color: var(--text);
   box-shadow:
@@ -301,14 +325,14 @@ button:disabled {
 
 .dialog-title {
   margin: 0;
-  font-size: 1.08rem;
+  font-size: 1rem;
   font-weight: 650;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
 .dialog-desc {
-  margin: 6px 0 16px;
+  margin: 4px 0 12px;
   color: var(--text-muted);
   font-size: 0.85rem;
 }

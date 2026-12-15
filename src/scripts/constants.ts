@@ -1,4 +1,4 @@
-import { ScriptLanguage } from "./types/script";
+import { RunOutcome, ScriptLanguage } from "./types/script";
 
 // Límites espejo de src-tauri/src/scripts/model.rs
 export const SCRIPT_NAME_MAX_CHARS = 80;
@@ -12,10 +12,10 @@ export const LANGUAGE_LABELS: Record<ScriptLanguage, string> = {
   [ScriptLanguage.Python]: "Python",
 };
 
-/** Monograma del avatar de cada lenguaje. */
-export const LANGUAGE_INITIALS: Record<ScriptLanguage, string> = {
-  [ScriptLanguage.Powershell]: "PS",
-  [ScriptLanguage.Python]: "Py",
+export const RUN_OUTCOME_LABELS: Record<RunOutcome, string> = {
+  [RunOutcome.Success]: "Correcto",
+  [RunOutcome.Failed]: "Con error",
+  [RunOutcome.Stopped]: "Detenido",
 };
 
 /** Orden de los grupos en la lista. */
@@ -30,5 +30,5 @@ export const ANALYZER_HINTS: Record<ScriptLanguage, { name: string; install: str
   [ScriptLanguage.Python]: { name: "pyflakes", install: "py -m pip install pyflakes" },
 };
 
-export const ICON_SIZE = 16;
+export const ICON_SIZE = 14;
 export const ICON_STROKE = 2;

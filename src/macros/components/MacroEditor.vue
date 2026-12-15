@@ -3,18 +3,21 @@ import { Combobox, createListCollection } from "@ark-ui/vue/combobox";
 import { Dialog } from "@ark-ui/vue/dialog";
 import { ark } from "@ark-ui/vue/factory";
 import { Field } from "@ark-ui/vue/field";
+import { Menu } from "@ark-ui/vue/menu";
 import { SegmentGroup } from "@ark-ui/vue/segment-group";
 import { Switch } from "@ark-ui/vue/switch";
 import {
   AppWindow,
   ChevronDown,
   Clock,
+  Ellipsis,
   Gauge,
   History,
   Keyboard,
   ListOrdered,
   Play,
   Save,
+  Share2,
   Square,
   Trash2,
   Undo2,
@@ -70,6 +73,7 @@ const CHEVRON_SIZE = 14;
 
 const draft = ref<Macro>(structuredClone(toRaw(props.macro)));
 const deleteDialogOpen = ref(false);
+const shareOpen = ref(false);
 const runningApps = ref<string[]>([]);
 /** Texto tecleado en el ejecutable: solo esto acota las sugerencias, no la opción elegida. */
 const appQuery = ref("");
@@ -183,6 +187,14 @@ async function loadRunningApps(): Promise<void> {
 
 function discard(): void {
   draft.value = structuredClone(toRaw(props.macro));
+}
+
+function onMenuSelect(details: { value: string }): void {
+  if (details.value === "share") {
+    shareOpen.value = true;
+  } else if (details.value === "delete") {
+    deleteDialogOpen.value = true;
+  }
 }
 
 function confirmRemove(): void {
@@ -388,11 +400,7 @@ function confirmRemove(): void {
     </div>
 
     <footer class="actions" :class="{ 'actions--dirty': dirty }">
-      <Dialog.Root v-model:open="deleteDialogOpen" role="alertdialog">
-        <Dialog.Trigger type="button" class="danger-button" :disabled="busy">
-          <Trash2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-          Eliminar
-        </Dialog.Trigger>
+      <Dialog.Root v-model:open="deleteDialogOpen" role="alertdialog" lazy-mount unmount-on-exit>
         <Teleport to="body">
           <Dialog.Backdrop class="dialog-backdrop" />
           <Dialog.Positioner class="dialog-positioner">
@@ -423,9 +431,9 @@ function confirmRemove(): void {
         </Teleport>
       </Dialog.Root>
       <ShareDialog
+        v-model:open="shareOpen"
         subject="la macro"
         :load="() => loadShareCode(macro.id)"
-        :disabled="dirty"
       />
       <span class="spacer" />
       <span v-if="!stepsValid" class="hint hint--error"
@@ -447,6 +455,34 @@ function confirmRemove(): void {
         <Save :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
         Guardar
       </ark.button>
+      <Menu.Root @select="onMenuSelect">
+        <Menu.Trigger class="icon-button" aria-label="Más acciones" title="Más acciones">
+          <Ellipsis :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+        </Menu.Trigger>
+        <Teleport to="body">
+          <Menu.Positioner>
+            <Menu.Content class="popover popover--menu">
+              <Menu.Item
+                value="share"
+                class="popover-item popover-item--action"
+                :disabled="dirty"
+              >
+                <Share2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+                Compartir
+              </Menu.Item>
+              <Menu.Separator class="popover-separator" />
+              <Menu.Item
+                value="delete"
+                class="popover-item popover-item--action popover-item--danger"
+                :disabled="busy"
+              >
+                <Trash2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+                Eliminar
+              </Menu.Item>
+            </Menu.Content>
+          </Menu.Positioner>
+        </Teleport>
+      </Menu.Root>
     </footer>
   </form>
 </template>

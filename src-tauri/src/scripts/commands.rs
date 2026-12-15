@@ -8,7 +8,7 @@ use tauri::{
 use super::job::Job;
 use super::model::{
     LintReport, RunningInfo, Script, ScriptFinished, ScriptImportPreview, ScriptLanguage,
-    ScriptOutput, ScriptVersion, SharedScript, check_content,
+    ScriptOutput, ScriptRunRecord, ScriptVersion, SharedScript, check_content,
 };
 use super::{
     FINISHED_EVENT, OUTPUT_EVENT, RunningScript, SCRIPTS_WINDOW_LABEL, ScriptsState, lock, runner,
@@ -100,7 +100,26 @@ pub fn delete_script(state: State<'_, ScriptsState>, id: u64) -> Result<(), Stri
     if running.contains_key(&id) {
         return Err("Detén el script antes de eliminarlo".into());
     }
-    lock(&state.store).delete(id)
+    let mut store = lock(&state.store);
+    let uuid = store.get(id).map(|s| s.uuid);
+    store.delete(id)?;
+    if let Some(uuid) = uuid {
+        state.runs.remove(uuid);
+    }
+    Ok(())
+}
+
+/// Ejecuciones terminadas del script, de la más reciente a la más antigua.
+#[tauri::command]
+pub fn list_script_runs(
+    state: State<'_, ScriptsState>,
+    id: u64,
+) -> Result<Vec<ScriptRunRecord>, String> {
+    let uuid = lock(&state.store)
+        .get(id)
+        .map(|s| s.uuid)
+        .ok_or_else(|| format!("El script {id} no existe"))?;
+    state.runs.list(uuid)
 }
 
 #[tauri::command]
@@ -138,6 +157,7 @@ pub fn start_script(
         .get(id)
         .cloned()
         .ok_or_else(|| format!("El script {id} no existe"))?;
+    let (uuid, revision) = (script.uuid, script.revision);
     let working_dir = app
         .path()
         .home_dir()
@@ -186,12 +206,25 @@ pub fn start_script(
         let killed = lock(&app.state::<ScriptsState>().running)
             .remove(&id)
             .is_some_and(|r| r.killed);
+        let exit_code = status.ok().and_then(|s| s.code());
+        let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        // Antes del aviso: la vista relee la bitácora al recibirlo.
+        let record = ScriptRunRecord {
+            started_at,
+            duration_ms,
+            exit_code,
+            killed,
+            revision,
+        };
+        if let Err(e) = app.state::<ScriptsState>().runs.push(uuid, record) {
+            eprintln!("No se pudo anotar la ejecución del script {id}: {e}");
+        }
         let _ = app.emit(
             FINISHED_EVENT,
             ScriptFinished {
                 script_id: id,
-                exit_code: status.ok().and_then(|s| s.code()),
-                duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                exit_code,
+                duration_ms,
                 killed,
             },
         );

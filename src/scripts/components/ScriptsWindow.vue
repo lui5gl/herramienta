@@ -3,8 +3,15 @@ import { ark } from "@ark-ui/vue/factory";
 import { Menu } from "@ark-ui/vue/menu";
 import { Splitter, useSplitter } from "@ark-ui/vue/splitter";
 import { createToaster } from "@ark-ui/vue/toast";
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, Plus, SquareTerminal } from "@lucide/vue";
-import { computed } from "vue";
+import {
+  ChevronDown,
+  Download,
+  FileCode,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+} from "@lucide/vue";
+import { computed, ref } from "vue";
 import ErrorToaster from "../../shared/components/ErrorToaster.vue";
 import ImportDialog from "../../shared/components/ImportDialog.vue";
 import "../../shared/styles/window.css";
@@ -13,15 +20,20 @@ import { useScripts } from "../composables/useScripts";
 import {
   ICON_SIZE,
   ICON_STROKE,
-  LANGUAGE_INITIALS,
   LANGUAGE_LABELS,
   LANGUAGE_ORDER,
 } from "../constants";
+import LanguageIcon from "./LanguageIcon.vue";
 import ScriptEditor from "./ScriptEditor.vue";
 import ScriptList from "./ScriptList.vue";
 
 const SIDEBAR = "sidebar";
 const CONTENT = "content";
+const IMPORT_ACTION = "import";
+/** Ancho (en %) del riel con solo los iconos, cuando la lista está plegada. */
+const RAIL_SIZE = 6;
+
+const importOpen = ref(false);
 
 const toaster = createToaster({
   placement: "bottom-end",
@@ -34,6 +46,7 @@ const {
   selectedId,
   selected,
   runs,
+  runRecords,
   runningIds,
   create,
   save,
@@ -52,12 +65,21 @@ const {
 // Tamaños en porcentaje del ancho; la barra lateral puede plegarse del todo.
 const splitter = useSplitter({
   panels: [
-    { id: SIDEBAR, collapsible: true, collapsedSize: 0, minSize: 18, maxSize: 45 },
+    { id: SIDEBAR, collapsible: true, collapsedSize: RAIL_SIZE, minSize: 18, maxSize: 45 },
     { id: CONTENT, minSize: 50 },
   ],
   defaultSize: [26, 74],
 });
 const sidebarCollapsed = computed(() => splitter.value.isPanelCollapsed(SIDEBAR));
+
+// Mismo orden que la lista expandida: por lenguaje y luego por nombre.
+const railScripts = computed(() =>
+  [...scripts.value].sort(
+    (a, b) =>
+      LANGUAGE_ORDER.indexOf(a.language) - LANGUAGE_ORDER.indexOf(b.language) ||
+      a.name.localeCompare(b.name),
+  ),
+);
 
 function toggleSidebar(): void {
   if (sidebarCollapsed.value) {
@@ -68,6 +90,10 @@ function toggleSidebar(): void {
 }
 
 function onCreateSelect(details: { value: string }): void {
+  if (details.value === IMPORT_ACTION) {
+    importOpen.value = true;
+    return;
+  }
   const language = LANGUAGE_ORDER.find((l) => l === details.value);
   if (language) {
     void create(language);
@@ -89,52 +115,46 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
 <template>
   <div class="window">
     <header class="topbar">
-      <ark.button
-        type="button"
-        class="icon-button"
-        :aria-label="sidebarCollapsed ? 'Mostrar lista' : 'Ocultar lista'"
-        :aria-expanded="!sidebarCollapsed"
-        @click="toggleSidebar"
-      >
-        <PanelLeftOpen v-if="sidebarCollapsed" :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-        <PanelLeftClose v-else :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-      </ark.button>
       <span class="logo"
-        ><SquareTerminal :size="ICON_SIZE" :stroke-width="ICON_STROKE"
+        ><FileCode :size="ICON_SIZE" :stroke-width="ICON_STROKE"
       /></span>
-      <div class="title">
-        <h1>Scripts</h1>
-        <p>Guarda y ejecuta scripts de PowerShell y Python</p>
-      </div>
+      <h1 class="title">Scripts</h1>
       <span class="spacer" />
-      <ImportDialog
-        subject="un script"
-        :preview="previewForDialog"
-        :apply="importCode"
-        keeps-history
-      />
       <Menu.Root @select="onCreateSelect">
         <Menu.Trigger class="primary-button">
           <Plus :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-          Nuevo script
-          <ChevronDown :size="14" :stroke-width="ICON_STROKE" />
+          Nuevo
+          <ChevronDown :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
         </Menu.Trigger>
         <Teleport to="body">
           <Menu.Positioner>
-            <Menu.Content class="popover">
+            <Menu.Content class="popover popover--menu">
               <Menu.Item
                 v-for="language in LANGUAGE_ORDER"
                 :key="language"
                 :value="language"
-                class="popover-item"
+                class="popover-item popover-item--action"
               >
+                <LanguageIcon class="menu-language" :language="language" />
                 {{ LANGUAGE_LABELS[language] }}
+              </Menu.Item>
+              <Menu.Separator class="popover-separator" />
+              <Menu.Item :value="IMPORT_ACTION" class="popover-item popover-item--action">
+                <span class="menu-glyph"><Download :size="ICON_SIZE" :stroke-width="ICON_STROKE" /></span>
+                Importar con código
               </Menu.Item>
             </Menu.Content>
           </Menu.Positioner>
         </Teleport>
       </Menu.Root>
     </header>
+    <ImportDialog
+      v-model:open="importOpen"
+      subject="un script"
+      :preview="previewForDialog"
+      :apply="importCode"
+      keeps-history
+    />
 
     <Splitter.RootProvider :value="splitter" class="body">
       <Splitter.Panel
@@ -142,13 +162,54 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
         class="sidebar"
         :class="{ 'sidebar--collapsed': sidebarCollapsed }"
       >
-        <ScriptList
-          v-if="scripts.length > 0"
-          v-model:selected-id="selectedId"
-          :scripts="scripts"
-          :running-ids="runningIds"
-        />
-        <p v-else class="empty-list">Sin scripts guardados.</p>
+        <div v-if="sidebarCollapsed" class="rail">
+          <ark.button
+            type="button"
+            class="icon-button"
+            aria-label="Mostrar lista"
+            title="Mostrar lista"
+            :aria-expanded="false"
+            @click="toggleSidebar"
+          >
+            <PanelLeftOpen :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+          </ark.button>
+          <ark.button
+            v-for="item in railScripts"
+            :key="item.id"
+            type="button"
+            class="rail-item"
+            :class="{ 'rail-item--active': item.id === selectedId }"
+            :aria-label="item.name"
+            :aria-pressed="item.id === selectedId"
+            :title="item.name"
+            @click="selectedId = item.id"
+          >
+            <LanguageIcon :language="item.language" />
+            <span v-if="runningIds.has(item.id)" class="rail-running" />
+          </ark.button>
+        </div>
+        <template v-else>
+          <div class="sidebar-head">
+            <span>Scripts guardados</span>
+            <ark.button
+              type="button"
+              class="icon-button"
+              aria-label="Ocultar lista"
+              title="Ocultar lista"
+              :aria-expanded="true"
+              @click="toggleSidebar"
+            >
+              <PanelLeftClose :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
+            </ark.button>
+          </div>
+          <ScriptList
+            v-if="scripts.length > 0"
+            v-model:selected-id="selectedId"
+            :scripts="scripts"
+            :running-ids="runningIds"
+          />
+          <p v-else class="empty-list">Sin scripts guardados.</p>
+        </template>
       </Splitter.Panel>
       <Splitter.ResizeTrigger
         :id="`${SIDEBAR}:${CONTENT}`"
@@ -161,6 +222,7 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
           :key="selected.id"
           :script="selected"
           :run="runs.get(selected.id) ?? null"
+          :run-records="runRecords"
           :lint="lint"
           :load-history="history"
           :load-share-code="exportCode"
@@ -171,7 +233,7 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
         />
         <div v-else class="empty">
           <span class="empty-icon"
-            ><SquareTerminal :size="30" :stroke-width="1.75"
+            ><FileCode :size="24" :stroke-width="1.75"
           /></span>
           <h2>Tu cajón de scripts</h2>
           <p>
@@ -186,9 +248,7 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
               class="empty-option"
               @click="create(language)"
             >
-              <span class="lang-avatar" :class="`lang-avatar--${language}`">{{
-                LANGUAGE_INITIALS[language]
-              }}</span>
+              <LanguageIcon :language="language" />
               <strong>Nuevo {{ LANGUAGE_LABELS[language] }}</strong>
               <small>Empieza con un script vacío</small>
             </ark.button>
@@ -200,39 +260,6 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
     <ErrorToaster :toaster="toaster" />
   </div>
 </template>
-
-<style>
-/* Avatar de lenguaje compartido por lista, editor y estado vacío */
-.lang-avatar {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 10px;
-  color: #fff;
-  font-family: "Geist Mono Variable", monospace;
-  font-size: 0.78rem;
-  font-weight: 700;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
-}
-
-.lang-avatar--powershell {
-  background: linear-gradient(135deg, #2b6cb0, #012456);
-  box-shadow:
-    0 4px 10px color-mix(in srgb, #2b6cb0 30%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
-}
-
-.lang-avatar--python {
-  background: linear-gradient(135deg, #4b8bbe, #306998);
-  color: #ffd43b;
-  box-shadow:
-    0 4px 10px color-mix(in srgb, #306998 30%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
-}
-</style>
 
 <style scoped>
 /* Halo de color de fondo: da profundidad sin competir con el contenido */
@@ -250,10 +277,10 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
   position: relative;
   z-index: 2;
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
-  min-height: 64px;
-  padding: 0 20px 0 12px;
+  min-height: 48px;
+  padding: 0 14px 0 10px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface) 78%, transparent);
   backdrop-filter: blur(16px) saturate(160%);
@@ -263,10 +290,10 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 11px;
+  border-radius: 8px;
   background: linear-gradient(135deg, #2b6cb0, #06b6d4);
   color: #fff;
   box-shadow:
@@ -274,17 +301,11 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-.title h1 {
+.title {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 650;
   letter-spacing: -0.015em;
-}
-
-.title p {
-  margin: 1px 0 0;
-  color: var(--text-muted);
-  font-size: 0.8rem;
 }
 
 .spacer {
@@ -299,14 +320,66 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
 
 .sidebar {
   box-sizing: border-box;
-  padding: 14px 10px;
+  padding: 10px 8px;
   overflow-y: auto;
   background: color-mix(in srgb, var(--surface) 55%, transparent);
 }
 
-/* Plegada: sin relleno para que no asome contenido */
+/* Plegada: riel de solo iconos, centrado */
 .sidebar--collapsed {
-  padding: 0;
+  padding: 10px 0;
+  overflow-x: hidden;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+
+.rail-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.rail-item:hover {
+  background: var(--hover);
+}
+
+.rail-item--active {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.rail-running {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* Mismo ancho de ficha que los iconos sueltos del menú: el texto queda alineado */
+.menu-language {
+  --size: 16px;
+}
+
+.menu-glyph {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
 }
 
 /* Zona de agarre ancha con línea fina; resalta al arrastrar o con foco */
@@ -349,7 +422,7 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding: 24px 32px 0;
+  padding: 16px 20px 0;
   overflow-y: auto;
 }
 
@@ -360,8 +433,8 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
   flex-direction: column;
   align-items: center;
   width: 100%;
-  max-width: 520px;
-  margin: 72px auto 0;
+  max-width: 460px;
+  margin: 48px auto 0;
   color: var(--text-muted);
   text-align: center;
 }
@@ -369,43 +442,43 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
 .empty-icon {
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 48px;
+  height: 48px;
   border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 20px;
+  border-radius: 14px;
   background: linear-gradient(135deg, #2b6cb0, #06b6d4);
   color: #fff;
   box-shadow: 0 12px 32px color-mix(in srgb, #2b6cb0 35%, transparent);
 }
 
 .empty h2 {
-  margin: 18px 0 6px;
+  margin: 14px 0 4px;
   color: var(--text);
-  font-size: 1.25rem;
+  font-size: 1.1rem;
   font-weight: 650;
   letter-spacing: -0.015em;
 }
 
 .empty p {
-  margin: 0 0 24px;
-  line-height: 1.6;
+  margin: 0 0 18px;
+  line-height: 1.5;
 }
 
 .empty-options {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
 }
 
 .empty-option {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   align-items: flex-start;
-  padding: 16px;
+  padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--surface);
   color: inherit;
   font: inherit;
@@ -433,8 +506,20 @@ async function previewForDialog(code: string): Promise<ImportPreviewView> {
   font-size: 0.78rem;
 }
 
-.empty-option .lang-avatar {
+.empty-option :deep(.language-icon) {
   margin-bottom: 6px;
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px 0 8px 6px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 /* ---------- Tema del aviso de error ---------- */

@@ -1,25 +1,27 @@
 <script setup lang="ts">
 import { Clipboard } from "@ark-ui/vue/clipboard";
 import { Dialog } from "@ark-ui/vue/dialog";
-import { Check, Copy, Share2 } from "@lucide/vue";
-import { ref } from "vue";
+import { Check, Copy } from "@lucide/vue";
+import { ref, watch } from "vue";
 
 const props = defineProps<{
   /** Qué se comparte, en minúscula y con artículo («el script», «la macro»). */
   subject: string;
   /** Genera el código de la versión guardada. */
   load: () => Promise<string>;
-  disabled?: boolean;
 }>();
 
-const ICON_SIZE = 16;
+/** El diálogo no trae disparador: lo abre quien lo usa (p. ej. un menú). */
+const open = defineModel<boolean>("open", { default: false });
+
+const ICON_SIZE = 14;
 const ICON_STROKE = 2;
 
 const code = ref("");
 const error = ref<string | null>(null);
 
-async function onOpenChange(details: { open: boolean }): Promise<void> {
-  if (!details.open) {
+watch(open, async (isOpen) => {
+  if (!isOpen) {
     return;
   }
   code.value = "";
@@ -29,31 +31,31 @@ async function onOpenChange(details: { open: boolean }): Promise<void> {
   } catch (e) {
     error.value = String(e);
   }
-}
+});
 </script>
 
 <template>
-  <Dialog.Root @open-change="onOpenChange">
-    <Dialog.Trigger type="button" class="secondary-button" :disabled="disabled">
-      <Share2 :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
-      Compartir
-    </Dialog.Trigger>
+  <Dialog.Root v-model:open="open" lazy-mount unmount-on-exit>
     <Teleport to="body">
       <Dialog.Backdrop class="dialog-backdrop" />
       <Dialog.Positioner class="dialog-positioner">
         <Dialog.Content class="dialog share">
           <Dialog.Title class="dialog-title">Compartir {{ subject }}</Dialog.Title>
           <Dialog.Description class="dialog-desc">
-            Envía este código a tu compañero; lo pega en <strong>Importar</strong>.
+            Envía este código a otra persona; lo pega en <strong>Importar</strong>.
             Si después actualizas {{ subject }}, comparte el código nuevo: se
             reconocerá como una versión más reciente.
           </Dialog.Description>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
-          <Clipboard.Root v-else :value="code" class="clipboard">
+          <Clipboard.Root v-else :model-value="code" class="clipboard">
             <Clipboard.Label class="visually-hidden">Código para compartir</Clipboard.Label>
             <Clipboard.Control class="control">
               <Clipboard.Input class="code" placeholder="Generando…" readonly />
-              <Clipboard.Trigger class="primary-button" :disabled="code === ''">
+              <Clipboard.Trigger
+                class="primary-button"
+                aria-label="Copiar código"
+                :disabled="code === ''"
+              >
                 <Clipboard.Indicator>
                   <Copy :size="ICON_SIZE" :stroke-width="ICON_STROKE" />
                   <template #copied>

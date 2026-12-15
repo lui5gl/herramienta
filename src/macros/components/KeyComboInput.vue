@@ -103,7 +103,7 @@ function removeAt(index: number): void {
       @blur="capturing = false"
     >
       <Keyboard :size="CHIP_ICON_SIZE" :stroke-width="2" />
-      {{ capturing ? "Pulsa la combinación…" : "Capturar" }}
+      {{ capturing ? "Presiona la combinación…" : "Capturar" }}
     </ark.button>
 
     <!-- Para teclas que Windows no entrega a la ventana (Win, Impr Pant, Alt+F4…) -->

@@ -206,7 +206,7 @@ function removeMouseMoves(): void {
         >
           <MousePointer2 :size="14" :stroke-width="ICON_STROKE" />
           Quitar {{ mouseMoveCount }}
-          {{ mouseMoveCount === 1 ? "movimiento" : "movimientos" }} del ratón
+          {{ mouseMoveCount === 1 ? "movimiento" : "movimientos" }} del mouse
         </ark.button>
       </header>
 

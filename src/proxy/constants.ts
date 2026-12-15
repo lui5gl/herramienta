@@ -18,5 +18,5 @@ export const BYPASS_SEPARATOR = /[\s,;]+/;
 export const DEFAULT_PORT = 8080;
 export const DEFAULT_BYPASS = [BYPASS_LOCAL];
 
-export const ICON_SIZE = 16;
+export const ICON_SIZE = 14;
 export const ICON_STROKE = 2;

@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import {
   createScript,
@@ -8,6 +8,7 @@ import {
   lintScript,
   listRunningScripts,
   listScriptHistory,
+  listScriptRuns,
   listScripts,
   onScriptFinished,
   onScriptOutput,
@@ -26,6 +27,7 @@ import {
   type ScriptImportPreview,
   type ScriptLanguage,
   type ScriptRun,
+  type ScriptRunRecord,
   type ScriptVersion,
 } from "../types/script";
 
@@ -44,6 +46,8 @@ export function useScripts(reportError: ErrorReporter) {
   const scripts = ref<Script[]>([]);
   const selectedId = ref<number | null>(null);
   const runs = ref(new Map<number, ScriptRun>());
+  /** Bitácora del script seleccionado; la de otros se descarta al cambiar. */
+  const runRecords = ref<ScriptRunRecord[]>([]);
 
   const selected = computed(() => scripts.value.find((s) => s.id === selectedId.value) ?? null);
   const runningIds = computed(
@@ -66,6 +70,25 @@ export function useScripts(reportError: ErrorReporter) {
       return false;
     }
   }
+
+  async function loadRunRecords(id: number): Promise<void> {
+    try {
+      const records = await listScriptRuns(id);
+      // Descarta la respuesta si el usuario ya cambió de script.
+      if (selectedId.value === id) {
+        runRecords.value = records;
+      }
+    } catch (e) {
+      reportError("No se pudo cargar la bitácora", e);
+    }
+  }
+
+  watch(selectedId, (id) => {
+    runRecords.value = [];
+    if (id !== null) {
+      void loadRunRecords(id);
+    }
+  });
 
   function markRunning(id: number, startedAt: number): void {
     runs.value.set(id, { state: RunState.Running, startedAt, lines: [], droppedLines: 0 });
@@ -100,6 +123,10 @@ export function useScripts(reportError: ErrorReporter) {
       droppedLines: run?.droppedLines ?? 0,
       ...result,
     });
+    // El backend anota la ejecución antes de avisar del final.
+    if (scriptId === selectedId.value) {
+      void loadRunRecords(scriptId);
+    }
   }
 
   function create(language: ScriptLanguage): Promise<boolean> {
@@ -207,6 +234,7 @@ export function useScripts(reportError: ErrorReporter) {
     selectedId,
     selected,
     runs,
+    runRecords,
     runningIds,
     create,
     save,

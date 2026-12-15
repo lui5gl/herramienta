@@ -4,11 +4,11 @@ import { LoaderCircle, Search } from "@lucide/vue";
 import { computed, ref } from "vue";
 import {
   ICON_STROKE,
-  LANGUAGE_INITIALS,
   LANGUAGE_LABELS,
   LANGUAGE_ORDER,
 } from "../constants";
 import type { Script } from "../types/script";
+import LanguageIcon from "./LanguageIcon.vue";
 
 const props = defineProps<{
   scripts: Script[];
@@ -73,7 +73,8 @@ function onValueChange(details: { value: string[] }): void {
         v-model="query"
         class="search-input"
         type="search"
-        placeholder="Buscar por nombre o código"
+        placeholder="Buscar scripts"
+        title="Busca por nombre o por código"
       />
     </label>
     <Listbox.Content class="list">
@@ -91,9 +92,7 @@ function onValueChange(details: { value: string[] }): void {
           :item="item"
           class="item"
         >
-          <span class="lang-avatar" :class="`lang-avatar--${item.language}`">{{
-            LANGUAGE_INITIALS[item.language]
-          }}</span>
+          <LanguageIcon :language="item.language" />
           <span class="item-body">
             <Listbox.ItemText class="item-name">{{ item.name }}</Listbox.ItemText>
             <span class="item-meta">
@@ -103,7 +102,7 @@ function onValueChange(details: { value: string[] }): void {
                 :size="BADGE_ICON_SIZE"
                 :stroke-width="ICON_STROKE"
               />
-              v{{ item.revision }} · {{ lineCount(item.content) }} líneas
+              {{ lineCount(item.content) }} líneas
             </span>
           </span>
         </Listbox.Item>
@@ -117,17 +116,17 @@ function onValueChange(details: { value: string[] }): void {
 .root {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .search {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
-  height: 36px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--field);
   color: var(--text-muted);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -153,7 +152,7 @@ function onValueChange(details: { value: string[] }): void {
 .list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   outline: none;
 }
 
@@ -175,11 +174,11 @@ function onValueChange(details: { value: string[] }): void {
 .item {
   position: relative;
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
-  padding: 9px 10px;
+  padding: 6px 8px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: 10px;
   cursor: pointer;
   transition: background 0.12s ease;
 }
@@ -196,7 +195,7 @@ function onValueChange(details: { value: string[] }): void {
 
 .item[data-state="checked"]::before {
   position: absolute;
-  inset: 12px auto 12px -1px;
+  inset: 9px auto 9px -1px;
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--accent);
